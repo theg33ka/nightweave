@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 80 80" fill="none">
+  <!-- Original Nightweave art. Split patinated bell, gouged face, suspended vermilion clapper. -->
+  <g stroke="#191522" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M29 51Q29 61 24 69L32 66L34 71L41 65L45 71L48 67L53 69L51 54Z" fill="#44354c"/>
+    <path d="M39 54L39 63Q35 65 36 68L40 73L45 69Q46 66 42 63L43 53Z" fill="#d68882"/>
+    <path d="M33 17L31 12L34 7L42 5L47 9L46 15L42 20L37 18L42 13L42 10L37 10L36 13L38 16Z" fill="#a88896"/>
+    <path d="M27 23Q31 17 39 16Q51 15 56 26Q57 32 59 40Q61 47 66 51L71 53L70 59Q57 66 41 65Q23 66 10 60L9 54L15 51Q20 46 21 38Q21 29 27 23Z" fill="#78617b"/>
+    <path d="M12 53Q26 57 40 56Q56 56 68 51L71 54L70 59Q58 66 41 65Q22 65 10 60L9 56Z" fill="#513b50"/>
+  </g>
+  <path d="M20 48Q24 40 24 33Q26 23 34 21Q29 26 29 32L26 38L25 44Z" fill="#b79aac"/>
+  <path d="M56 35Q57 45 63 50L56 52L50 45L48 37Z" fill="#574458"/>
+  <path d="M30 22Q40 17 49 22L52 27L46 25L42 26L37 23L33 26L27 28Z" fill="#c4a4b0"/>
+  <path d="M30 28L38 24L47 27L51 31L49 38L44 43L40 43L35 47L32 41L27 39L26 33Z" fill="#302738"/>
+  <path d="M29 32L37 32L37 36L33 37Z M42 32L49 30L47 35L42 36Z" fill="#ff9a91"/>
+  <path d="M32 32L36 32L36 34L34 34ZM43 32L47 31L45.5 33L43 33Z" fill="#ffdec0"/>
+  <path d="M41 40L39 45L41 49L38 54L44 50L42 46L45 41Z" fill="#2d2434"/>
+  <path d="M13 54Q26 59 40 59Q57 58 68 54L66 57Q54 62 40 62Q25 62 13 58Z" fill="#bd8790"/>
+  <path d="M24 55L26 49L29 48L27 55ZM52 54L53 50L56 52L56 53Z" fill="#dba49d"/>
+  <path d="M39 66L41 65L43 68L40 70Z" fill="#ffd3a6"/>
+</svg>

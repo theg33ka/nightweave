@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 72 72">
+<g stroke="#181522" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M36 29L24 18L15 6L20 7L35 11L43 21L48 28L43 34L31 31L16 23L12 14Z" fill="#8884a4"/><path d="M36 43L24 54L15 66L20 65L35 61L43 51L48 44L43 38L31 41L16 49L12 58Z" fill="#8884a4"/></g>
+<path d="M20 13L34 15L42 25L34 24L27 20L19 19Z M20 59L34 57L42 47L34 48L27 52L19 53Z" fill="#c6c0dc"/>
+<path d="M14 15L27 24L34 26L25 26L18 22Z M14 57L27 48L34 46L25 46L18 50Z" fill="#655772"/>
+
+<!-- Body low in saturation, unmistakably marked as an enemy. -->
+<path d="M13 34L24 30L32 29L39 26L47 27L55 31L60 36L55 41L47 45L39 46L32 43L24 42L13 38L20 36Z" fill="#66556f" stroke="#151321" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M24 33L32 31L37 29L44 30L47 36L44 42L37 43L32 41L24 39L30 36Z" fill="#89809d"/>
+<path d="M47 29L54 32L58 36L54 40L47 43L43 39L43 33Z" fill="#372d48" stroke="#151321" stroke-width="1.3"/>
+<path d="M47 32L53 34L52 36L47 35Z M47 40L53 38L52 36.5L47 37.5Z" fill="#ff9a91"/>
+<path d="M53 35L55 36L53 37L52 36Z" fill="#ffd7bc"/>
+<path d="M28 35L36 34L40 36L36 38L28 37Z" fill="#beb0d5"/>
+<path d="M22 35L17 36L22 37Z" fill="#a580aa"/>
+
+</svg>

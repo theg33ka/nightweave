@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 80 80" fill="none">
+  <!-- Original Nightweave art. The hooked outer wing blades sweep backwards; +X is the nose. -->
+  <g stroke="#191422" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M47 36Q47 27 38 20Q25 12 6 7Q28 4 43 12Q58 20 57 31L53 38L58 42L50 46Q56 55 48 62Q30 76 7 73Q25 66 34 57Q42 50 42 45L33 41Z" fill="#795167"/>
+    <path d="M43 32Q39 23 25 18L36 24L24 25L35 32L29 32L39 39L48 39Z" fill="#523751"/>
+    <path d="M43 47Q42 54 28 62L36 55L24 55L35 48L29 47L40 42L48 42Z" fill="#523751"/>
+    <path d="M42 35Q31 34 23 32L27 37L10 38L21 41L12 45L28 44L24 49Q32 47 43 44L60 42L64 38Z" fill="#493349"/>
+    <path d="M33 35L41 31L51 32L60 35L63 39L57 43L46 47L37 46L30 42Z" fill="#594052"/>
+    <path d="M46 35L54 30L61 32L66 34L75 35L68 40L74 43L65 44L58 48L53 47L48 44L52 39Z" fill="#946675"/>
+  </g>
+  <path d="M9 8Q28 7 42 14Q50 19 53 24Q43 17 35 17L39 21Q26 13 9 8Z" fill="#d79797"/>
+  <path d="M9 72Q24 70 39 61Q48 56 50 51Q45 57 34 59L38 55Q25 65 9 72Z" fill="#c68b94"/>
+  <path d="M41 17L47 20L47 23L43 21ZM38 62L44 58L45 61L39 65Z" fill="#f3b4a1"/>
+  <path d="M27 37L39 35L47 36L40 38L35 41L29 39L19 40Z" fill="#a16b7c"/>
+  <path d="M41 32L44 33L41 36L38 36ZM47 45L46 42L50 40L52 42Z" fill="#d29190"/>
+  <path d="M53 34L61 34L66 36L70 36L65 40L57 42L54 44L53 42L56 38Z" fill="#2c2538"/>
+  <path d="M58 36L65 36L62 39L58 40Z" fill="#ff9386"/>
+  <path d="M60 36L64 36L62 37.5L60 38Z" fill="#ffe1b4"/>
+  <path d="M65 41L69 43L63 43L61 45L59 45Z" fill="#eaae9c"/>
+</svg>

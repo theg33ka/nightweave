@@ -1,0 +1,91 @@
+{
+  "slug": "saya",
+  "body_sha256": "c2487d9a24b5991d6f10896a5792f8d5879336e6ec64a3fc0369f2bdda4c32df",
+  "cell": [
+    96,
+    96
+  ],
+  "pivot": [
+    48,
+    89
+  ],
+  "moving_attack": {
+    "file": "cast_walk.png",
+    "rows": "attack phase",
+    "columns": "walk phase"
+  },
+  "pose_source": "ImageGen nine key poses / pilot",
+  "source_facing": "right",
+  "facing": "right; mirror for left",
+  "rows": {
+    "idle": {
+      "row": 0,
+      "count": 8,
+      "durations_ms": [
+        208,
+        208,
+        208,
+        208,
+        208,
+        208,
+        208,
+        208
+      ],
+      "loop": true
+    },
+    "walk": {
+      "row": 1,
+      "count": 8,
+      "durations_ms": [
+        77,
+        77,
+        77,
+        77,
+        77,
+        77,
+        77,
+        77
+      ],
+      "loop": true
+    },
+    "attack": {
+      "row": 2,
+      "count": 8,
+      "durations_ms": [
+        48,
+        43,
+        35,
+        46,
+        44,
+        58,
+        58,
+        68
+      ],
+      "loop": false
+    },
+    "hit": {
+      "row": 3,
+      "count": 4,
+      "durations_ms": [
+        45,
+        50,
+        65,
+        80
+      ],
+      "loop": false
+    },
+    "down": {
+      "row": 4,
+      "count": 6,
+      "durations_ms": [
+        87,
+        87,
+        87,
+        87,
+        87,
+        87
+      ],
+      "loop": false
+    }
+  }
+}

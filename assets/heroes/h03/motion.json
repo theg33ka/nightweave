@@ -1,0 +1,91 @@
+{
+  "slug": "mara",
+  "body_sha256": "8db04eff56fd84a42c2d3112a6700c009c7aec578e738316164e94d9affe543d",
+  "cell": [
+    96,
+    96
+  ],
+  "pivot": [
+    48,
+    89
+  ],
+  "moving_attack": {
+    "file": "cast_walk.png",
+    "rows": "attack phase",
+    "columns": "walk phase"
+  },
+  "pose_source": "ImageGen nine key poses / pilot",
+  "source_facing": "right",
+  "facing": "right; mirror for left",
+  "rows": {
+    "idle": {
+      "row": 0,
+      "count": 8,
+      "durations_ms": [
+        208,
+        208,
+        208,
+        208,
+        208,
+        208,
+        208,
+        208
+      ],
+      "loop": true
+    },
+    "walk": {
+      "row": 1,
+      "count": 8,
+      "durations_ms": [
+        77,
+        77,
+        77,
+        77,
+        77,
+        77,
+        77,
+        77
+      ],
+      "loop": true
+    },
+    "attack": {
+      "row": 2,
+      "count": 8,
+      "durations_ms": [
+        48,
+        43,
+        35,
+        46,
+        44,
+        58,
+        58,
+        68
+      ],
+      "loop": false
+    },
+    "hit": {
+      "row": 3,
+      "count": 4,
+      "durations_ms": [
+        45,
+        50,
+        65,
+        80
+      ],
+      "loop": false
+    },
+    "down": {
+      "row": 4,
+      "count": 6,
+      "durations_ms": [
+        87,
+        87,
+        87,
+        87,
+        87,
+        87
+      ],
+      "loop": false
+    }
+  }
+}

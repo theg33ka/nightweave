@@ -1,0 +1,30 @@
+# Generated engine/editor state
+.godot/
+.import/
+.export/
+export_credentials.cfg
+# Build outputs, personal settings and diagnostic captures
+dist/
+build/
+release/
+qa/
+captures/
+*.exe
+*.pck
+*.zip
+*.log
+*.tmp
+*.watch*
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.key
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+assets/heroes/production/
+**/source/
+**/motion_qa.json

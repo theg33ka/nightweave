@@ -1,0 +1,784 @@
+extends CanvasLayer
+signal action(cmd:String,value:Variant)
+signal sound_action(kind:String)
+const HeroData=preload("res://src/heroes.gd")
+const Sim=preload("res://src/simulation.gd")
+const Weapons=preload("res://src/weapons.gd")
+const Kits=preload("res://src/loadouts.gd")
+const Upgrades=preload("res://src/upgrades.gd")
+const Glyph=preload("res://art/upgrade_glyph.gd")
+const HeroFX=preload("res://art/hero_effects.gd")
+const Keepsake=preload("res://src/watch_keepsake.gd")
+const MenuPaint=preload("res://src/menu_paint.gd")
+const InspectUI=preload("res://src/inspect_ui.gd")
+const CLASS_COMMON:=Color("#a8e8d0")
+const CLASS_PERSONAL:=Color("#75d9fb")
+const CLASS_EVOLUTION:=Color("#e4b5ff")
+const BG:=Color("#0c1020")
+const PANEL:=Color("#161d30")
+const LINE:=Color("#3a4664")
+const INK:=Color("#f1f3ff")
+const DIM:=Color("#b2bed7")
+const MINT:=Color("#a8f4df")
+const CORAL:=Color("#ff95aa")
+const FORM_SUMMARIES:=[
+	["Удар по приблизившемуся врагу","Второй щит: у напарника или на месте","Полоса света между двумя щитами"],
+	["Повторный разряд из прежней позиции","Две новые цели в конце цепи","Разряд бьёт врагов на обратном пути"],
+	["Спутник бьёт врагов на орбите буя","Буй исчезает, отбрасывая врагов","Второй буй и удар между ними"],
+	["Два возвращающихся гребня","Обратная волна собирает опыт","Волна делает крюк к другу или врагам"],
+	["Вторая цель связана с первой","Цель погибает, проклятие переходит дальше","Когда проклятие спадает, взрываются шипы"],
+	["Двойник останавливает врагов","Теневая лиса проносится по врагам","Два двойника замыкают ловушку"],
+	["Вторая волна от друга или цели","Удар любой героини активирует метку","Кольцо превращается в длинный луч"],
+	["Звезда взрывается в точке прицела","Дополнительный слабый луч","Заряд луча: 3,4 → 2,5 с"]
+]
+var display_font:FontVariation
+var hero_ability_title:Label
+var hero_ability_desc:Label
+var hero_markers:Array=[]
+var hero_stats:Array=[]
+var form_names:Array=[]
+var card_categories:Array=[]
+var card_accents:Array=[]
+var upgrade_footer:Label
+var card_deltas:Array=[]
+var card_evolutions:Array=[]
+var card_flavors:Array=[]
+var card_action_notes:Array=[]
+var wait_panel:Control
+var wait_note:Label
+var waiting_prev:=false
+var focused_offer:=false
+var build_stats_signature:=""
+var ability_hud:Label
+var build_stats_label:Label
+var partner_panel:Control
+var partner_bar:ProgressBar
+var menu_saved:=false
+var settings_focus:Dictionary={}
+var settings_previous:Control
+var inspector:Control
+var offer_rail:Control
+var offer_tip_data:Array=[]
+var own_offer_visible:=false
+var inspect_held:=false
+var base:Control
+var sheet:Control
+var hud:Control
+var veil:Control
+var role:=0
+var role_buttons:Array=[]
+var hero_portrait:TextureRect
+var hero_title:Label
+var hero_caption:Label
+var hero_desc:Label
+var form_labels:Array=[]
+var card_desc:Array=[]
+var card_titles:Array=[]
+var card_tiers:Array=[]
+var card_ranks:Array=[]
+var card_glyphs:Array=[]
+var upgrade_overlay:Control
+var upgrade_info:Label
+var upgrade_portrait:TextureRect
+var upgrade_last_signature:=""
+var menu_art:Control
+var branch_title:Label
+var branch_body:Label
+var branch_panel:Control
+var hero_cache:Dictionary={}
+var ip:LineEdit
+var lan_select:OptionButton
+var lan_rows:Array=[]
+var lan_address:=""
+var lan_port:=0
+var message:Label
+var mode:Label
+var hpbar:ProgressBar
+var xpbar:ProgressBar
+var health:Label
+var score:Label
+var state_label:Label
+var hint:Label
+var level_label:Label
+var slots:Array=[]
+var cards:Control
+var veil_head:Label
+var veil_note:Label
+var veil_count:Label
+var veil_ready:Button
+var armory:=0
+var gear_buttons:Array=[]
+var gear_desc:Label
+var gear_stats:Label
+var hud_portrait:TextureRect
+var hud_role:=-1
+var milestone:Label
+var partner:Label
+var defeat_panel:Control
+var gear_hud:Label
+var build_summary:Label
+var shortcuts:Control
+var fullscreen:=false
+var playing:=false
+var last_status:Dictionary={}
+var cycle_names:=["Тихий час","Шорох крыльев","Густая тьма","Передышка"]
+func _ready()->void:
+	display_font=FontVariation.new()
+	display_font.base_font=ThemeDB.fallback_font
+	display_font.variation_embolden=0.0
+	base=Control.new()
+	add_child(base)
+	base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	base.mouse_filter=Control.MOUSE_FILTER_IGNORE
+
+func tone(fill:Color,edge:Color,radius:int=10)->StyleBoxFlat:
+	var st:=StyleBoxFlat.new()
+	st.bg_color=fill
+	st.border_color=edge
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(radius)
+	st.corner_detail=10
+	st.anti_aliasing=true
+	st.anti_aliasing_size=1.
+	st.content_margin_left=12.;st.content_margin_right=12.;st.content_margin_top=3.;st.content_margin_bottom=3.
+	return st
+func glass(fill:Color,edge:Color,radius:int=16,shadow:int=8)->StyleBoxFlat:
+	var st:=tone(fill,edge,radius)
+	st.shadow_color=Color("#00000055")
+	st.shadow_size=shadow
+	st.shadow_offset=Vector2(0,4)
+	return st
+func panel(parent:Control,rect:Rect2,fill:Color=PANEL,edge:Color=LINE,r:int=16)->Panel:
+	var p:=Panel.new()
+	p.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	parent.add_child(p);p.position=rect.position;p.size=rect.size
+	p.add_theme_stylebox_override("panel",glass(fill,edge,r,6) if r>=10 else tone(fill,edge,r))
+	return p
+func txt(parent:Control,s:String,x:float,y:float,w:float,h:float,fs:int,col:Color=INK)->Label:
+	var l:=Label.new()
+	l.text=s;l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	l.clip_text=true
+	parent.add_child(l);l.position=Vector2(x,y);l.size=Vector2(w,h)
+	l.add_theme_font_size_override("font_size",fs)
+	l.add_theme_color_override("font_color",col)
+	return l
+func _wrap_label(l:Label,top:bool=true)->void:
+	l.clip_text=false
+	l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	if top:l.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+func fit_link_context(l:Label)->void:
+	# Active links sometimes include both their threshold and a full effect
+	# description. Give three full lines before the footer and shrink only
+	# exceptional longer strings to a measured 12px; no clipping or ellipsis.
+	var font:=l.get_theme_font("font")
+	var fs:=13
+	while fs>12 and font.get_multiline_string_size(l.text,HORIZONTAL_ALIGNMENT_LEFT,318.,fs).y>56.:
+		fs-=1
+	l.add_theme_font_size_override("font_size",fs)
+
+func fit_title(l:Label)->void:
+	# Two ways to keep actual semantic names intact: use the native 23px
+	# single line when it fits, then reduce only the exceptional long name.
+	# No clipping, no replacement of the actual name with ellipsis.
+	var f:Font=l.get_theme_font("font")
+	var fs:=23
+	while fs>17 and f.get_string_size(l.text,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>330.:
+		fs-=1
+	l.autowrap_mode=TextServer.AUTOWRAP_OFF
+	l.clip_text=true
+	l.add_theme_font_size_override("font_size",fs)
+	l.size=Vector2(334,48)
+func center(l:Label)->void:l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+func btn(parent:Control,s:String,x:float,y:float,w:float,h:float,fn:Callable,primary:bool=false,with_sound:bool=true)->Button:
+	var b:=Button.new()
+	b.text=s;b.focus_mode=Control.FOCUS_ALL;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	parent.add_child(b);b.position=Vector2(x,y);b.size=Vector2(w,h)
+	b.add_theme_font_size_override("font_size",18)
+	b.add_theme_color_override("font_color",BG if primary else INK)
+	b.add_theme_color_override("font_hover_color",BG if primary else MINT)
+	b.add_theme_color_override("font_focus_color",BG if primary else INK)
+	b.add_theme_color_override("font_pressed_color",BG if primary else INK)
+	b.add_theme_color_override("font_disabled_color",Color("#838eaa"))
+	var normal:=glass(MINT if primary else Color("#242d44"),Color("#c1fae9") if primary else LINE,13,4)
+	if primary:normal.set_border_width_all(2)
+	b.add_theme_stylebox_override("normal",normal)
+	b.add_theme_stylebox_override("hover",glass(Color("#c5ffe9") if primary else Color("#34425b"),MINT,13,5))
+	b.add_theme_stylebox_override("pressed",tone(Color("#86cdbb") if primary else Color("#445372"),MINT,13))
+	b.add_theme_stylebox_override("disabled",tone(Color("#151c2d"),Color("#2b354d"),13))
+	var focus:=tone(Color.TRANSPARENT,Color("#ffffff"),13)
+	focus.set_border_width_all(2);focus.draw_center=false
+	b.add_theme_stylebox_override("focus",focus)
+	if with_sound:
+		b.mouse_entered.connect(func():sound_action.emit("hover"))
+		b.pressed.connect(func():sound_action.emit("select"))
+	b.pressed.connect(fn)
+	return b
+func focus_row(items:Array)->void:
+	for i in items.size():
+		var b:Control=items[i]
+		if i>0:b.focus_neighbor_left=b.get_path_to(items[i-1])
+		if i+1<items.size():b.focus_neighbor_right=b.get_path_to(items[i+1])
+func section_label(parent:Control,text:String,x:float,y:float,w:float)->Label:
+	return txt(parent,text,x,y,w,23,14,MINT)
+func pill(parent:Control,text:String,x:float,y:float,w:float,h:float,c:Color=MINT)->Label:
+	panel(parent,Rect2(x,y,w,h),Color(c,.105),Color(c,.44),int(h/2.))
+	var l:=txt(parent,text,x+4,y,w-8,h,13,c);center(l)
+	return l
+
+func bar(parent:Control,x:float,y:float,w:float,h:float,col:Color)->ProgressBar:
+	var b:=ProgressBar.new()
+	b.show_percentage=false;b.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(b)
+	b.position=Vector2(x,y);b.size=Vector2(w,h)
+	var track:=tone(Color("#30384d"),Color("#30384d"),int(h/2.))
+	var filled:=tone(col,col,int(h/2.))
+	for st in [track,filled]:
+		st.set_border_width_all(0);st.content_margin_left=0.;st.content_margin_right=0.;st.content_margin_top=0.;st.content_margin_bottom=0.
+	b.add_theme_stylebox_override("background",track)
+	b.add_theme_stylebox_override("fill",filled)
+	return b
+
+func layer_control(parent:Control)->Control:
+	var n:=Control.new()
+	parent.add_child(n);n.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	n.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	return n
+func clear()->void:
+	for child in base.get_children():base.remove_child(child);child.queue_free()
+	sheet=null;hud=null;veil=null;defeat_panel=null;playing=false;lan_select=null;lan_rows.clear();lan_address="";lan_port=0;role_buttons.clear();gear_buttons.clear();hud_role=-1;slots.clear();last_status.clear();form_labels.clear();card_desc.clear();card_titles.clear();card_tiers.clear();card_ranks.clear();card_glyphs.clear();upgrade_last_signature=""
+	hero_markers.clear();hero_stats.clear();form_names.clear();card_categories.clear();card_accents.clear();card_deltas.clear();card_evolutions.clear();card_flavors.clear();card_action_notes.clear();settings_focus.clear();settings_previous=null;shortcuts=null;waiting_prev=false;focused_offer=false;build_stats_signature=""
+	inspector=null;offer_rail=null;own_offer_visible=false;inspect_held=false;offer_tip_data.clear()
+
+func portrait(index:int)->Texture2D:
+	if hero_cache.has(index):return hero_cache[index]
+	var path:="res://assets/heroes/h%02d/portrait.png"%(index+1)
+	var tex:Texture2D=load(path) if ResourceLoader.exists(path) else null
+	hero_cache[index]=tex
+	return tex
+func portrait_thumbnail(index:int)->Texture2D:
+	var texture:Texture2D=portrait(index)
+	if texture==null:return null
+	var top:=AtlasTexture.new()
+	top.atlas=texture
+	var side:=float(texture.get_width())
+	top.region=Rect2(0,0,side,minf(side,float(texture.get_height())))
+	return top
+func picture(parent:Control,tex:Texture2D,x:float,y:float,w:float,h:float,covered:bool=false)->TextureRect:
+	var img:=TextureRect.new()
+	parent.add_child(img);img.position=Vector2(x,y);img.size=Vector2(w,h)
+	img.texture=tex;img.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS;img.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED if covered else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	return img
+func menu(saved:bool,note:String="",address:String="",muted:bool=false,wide:bool=false)->void:
+	fullscreen=wide;menu_saved=saved
+	clear()
+	sheet=layer_control(base)
+	var paint:=MenuPaint.new();sheet.add_child(paint);paint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);menu_art=paint
+	txt(sheet,"NIGHTWEAVE",82,20,550,44,37)
+	txt(sheet,"НОЧНАЯ ВАХТА    /    БЕСКОНЕЧНЫЙ ЗАБЕГ",84,59,700,25,15,DIM)
+	pill(sheet,"1–2 ИГРОКА  ·  СОЛО / КООП",944,31,306,35,MINT)
+	# Fixed 1280x720 logical canvas, existing stretch keep preserves the safe edges.
+	panel(sheet,Rect2(27,104,810,589),Color("#121a2bf2"),Color("#455270"),22)
+	section_label(sheet,"01   /   ВЫБЕРИ ГЕРОИНЮ",48,115,739)
+	for n in range(8):
+		var h:int=n
+		var b:=btn(sheet,"",48+h*96,145,91,112,func():pick_role(h))
+		b.tooltip_text=HeroData.HEROES[h].text+"\n"+HeroData.ability_name(h)+" — "+HeroData.ability_description(h)
+		picture(b,portrait_thumbnail(h),5,5,81,78,true)
+		var l:=txt(b,HeroData.HEROES[h].name,4,83,83,24,17)
+		center(l)
+		var mark:=panel(b,Rect2(67,5,19,19),Color("#183f39"),MINT,9)
+		var check:=txt(mark,"✓",0,0,19,19,15,MINT);center(check)
+		mark.hide();hero_markers.append(mark)
+		role_buttons.append(b)
+	focus_row(role_buttons)
+	# The selected heroine has a large original portrait, plain-language power and clear evolution path.
+	panel(sheet,Rect2(48,271,768,352),Color("#0d1426"),Color("#465373"),17)
+	panel(sheet,Rect2(60,283,244,326),Color("#1b2541"),Color("#465373"),15)
+	hero_portrait=picture(sheet,portrait(role),66,288,232,316,true)
+	hero_title=txt(sheet,"",323,281,475,42,38)
+	hero_caption=txt(sheet,"",325,325,470,25,16,MINT)
+	hero_desc=txt(sheet,"",325,352,468,49,15,DIM);hero_desc.hide()
+	section_label(sheet,"ЛИЧНАЯ СПОСОБНОСТЬ  ·  ДОСТУПНА СРАЗУ",325,351,466)
+	hero_ability_title=txt(sheet,"",325,373,466,28,21,INK)
+	hero_ability_desc=txt(sheet,"",325,403,466,67,15,DIM);_wrap_label(hero_ability_desc)
+	for n in 3:
+		var y:=472+n*47
+		var l:=pill(sheet,["5","12","22"][n],324,y+4,38,34,MINT)
+		l.add_theme_font_size_override("font_size",14)
+		form_names.append(txt(sheet,"",370,y,426,21,14,MINT))
+		var line:=txt(sheet,"",370,y+21,426,27,14,INK)
+		form_labels.append(line)
+	mode=txt(sheet,"",51,636,759,39,16,DIM);mode.hide()
+	for i in 3:
+		var x:=48+i*255
+		panel(sheet,Rect2(x,636,246,43),Color("#1e2840"),Color("#3b4967"),13)
+		var st:=txt(sheet,"",x+12,637,222,41,17,INK);center(st);hero_stats.append(st)
+	# Right: preparation, one clear action, then distinct cooperative and saved paths.
+	panel(sheet,Rect2(853,104,400,589),Color("#121a2bf5"),Color("#455270"),22)
+	section_label(sheet,"02   /   ПОДГОТОВКА",875,116,355)
+	txt(sheet,"Выйти в ночь",874,145,356,42,33)
+	txt(sheet,"Стиль атаки",875,190,355,25,16,DIM)
+	for n in range(3):
+		var k:=n
+		var b:=btn(sheet,"",874+n*119,217,115,40,func():pick_gear(k))
+		b.add_theme_font_size_override("font_size",14);gear_buttons.append(b)
+	focus_row(gear_buttons)
+	gear_desc=txt(sheet,"",876,263,350,64,14,INK);_wrap_label(gear_desc)
+	gear_stats=txt(sheet,"",876,330,350,23,13,MINT)
+	pick_role(clampi(role,0,7))
+	var solo:=btn(sheet,"Играть соло",874,353,356,52,func():action.emit("solo",role),true)
+	solo.name="PlaySolo"
+	var host:=btn(sheet,"Создать кооп",874,415,174,43,func():action.emit("host",role));host.name="HostCoop"
+	var cont:=btn(sheet,"Продолжить",1056,415,174,43,func():action.emit("continue",role));cont.name="Continue"
+	cont.disabled=not saved
+	txt(sheet,"Есть сохранённый забег" if saved else "Нет сохранённого забега",876,463,352,21,13,MINT if saved else DIM)
+	panel(sheet,Rect2(875,492,354,1),LINE,LINE,0)
+	section_label(sheet,"ПРИСОЕДИНИТЬСЯ К ДРУГУ",875,500,355)
+	ip=LineEdit.new();sheet.add_child(ip);ip.position=Vector2(874,529);ip.size=Vector2(232,40)
+	ip.placeholder_text="IP / имя хоста";ip.text=address;ip.add_theme_font_size_override("font_size",17)
+	ip.add_theme_stylebox_override("normal",tone(BG,LINE,11));ip.add_theme_stylebox_override("focus",tone(BG,MINT,11))
+	ip.text_submitted.connect(_join_requested)
+	var join_btn:=btn(sheet,"Войти",1114,529,116,40,func():_join_requested(ip.text));join_btn.name="JoinCoop"
+	lan_select=OptionButton.new();sheet.add_child(lan_select)
+	lan_select.position=Vector2(874,576);lan_select.size=Vector2(356,38)
+	lan_select.add_theme_font_size_override("font_size",15)
+	lan_select.add_theme_stylebox_override("normal",tone(BG,LINE,11))
+	lan_select.add_theme_stylebox_override("hover",tone(PANEL,MINT,11))
+	lan_select.add_theme_stylebox_override("disabled",tone(BG,LINE,11))
+	lan_select.add_item("LAN / Radmin · поиск комнат…")
+	lan_select.disabled=true
+	lan_select.item_selected.connect(_lan_selected)
+	message=txt(sheet,note,876,617,352,34,13,CORAL);_wrap_label(message)
+	if note.is_empty():
+		message.text="Для игры вдвоём нужна общая сеть или Radmin VPN."
+		message.add_theme_color_override("font_color",DIM)
+	btn(sheet,"Настройки",874,653,174,30,func():settings(muted))
+	btn(sheet,"Выйти",1056,653,174,30,func():action.emit("quit",null))
+	# Parent retains the same action signal, so old network/save logic is unchanged.
+	role_buttons[role].focus_neighbor_bottom=solo.get_path()
+	solo.focus_neighbor_left=role_buttons[role].get_path()
+	solo.grab_focus()
+
+func _join_requested(value:String)->void:
+	var a:=value.strip_edges()
+	action.emit("join",[a,role,lan_port if a==lan_address else 0])
+
+func _lan_selected(index:int)->void:
+	if index<=0 or index>lan_rows.size():return
+	var room:Dictionary=lan_rows[index-1]
+	lan_address=room.ip
+	lan_port=int(room.port)
+	ip.text=lan_address
+
+func set_lan_rooms(rooms:Array)->void:
+	if not is_instance_valid(lan_select) or rooms==lan_rows:return
+	lan_rows=rooms.duplicate(true)
+	lan_select.clear()
+	lan_select.add_item("Найдено комнат: %d"%rooms.size() if not rooms.is_empty() else "Ищем комнаты в локальной сети…")
+	lan_select.set_item_disabled(0,true)
+	var selected:=0
+	for i in rooms.size():
+		var r:Dictionary=rooms[i]
+		var name:String=HeroData.HEROES[int(r.role)].name
+		lan_select.add_item("%s  |  %s  (1/2)"%[name,r.ip])
+		if str(r.ip)==lan_address and int(r.port)==lan_port:selected=i+1
+	lan_select.select(selected)
+	lan_select.disabled=rooms.is_empty()
+
+func pick_gear(n:int)->void:
+	armory=clampi(n,0,2)
+	for i in gear_buttons.size():
+		var selected:bool=i==armory
+		var b:Button=gear_buttons[i]
+		var accent:Color=HeroFX.PIGMENT[role]
+		b.text=Kits.short_name(role,i)
+		b.tooltip_text=Kits.name_for(role,i)+" | "+Kits.desc(role,i)+" | "+Kits.stats(role,i)+" | Восстановление %.2f с"%Kits.recovery(role,i)
+		b.add_theme_stylebox_override("normal",tone(Color("#41536d") if selected else Color("#202b3c"),accent if selected else LINE,11))
+		b.add_theme_color_override("font_color",accent.lightened(.16) if selected else INK)
+	if is_instance_valid(gear_desc):gear_desc.text=Kits.desc(role,armory)
+	if is_instance_valid(gear_stats):gear_stats.text=Kits.stats(role,armory)
+func close_settings()->void:
+	if is_instance_valid(shortcuts):
+		sound_action.emit("close")
+		shortcuts.queue_free();shortcuts=null
+	for c in settings_focus:
+		if is_instance_valid(c):c.focus_mode=settings_focus[c]
+	settings_focus.clear()
+	if is_instance_valid(settings_previous):settings_previous.grab_focus()
+func settings(muted:bool)->void:
+	if is_instance_valid(shortcuts):return
+	sound_action.emit("open")
+	settings_previous=get_viewport().gui_get_focus_owner()
+	if is_instance_valid(sheet):
+		for found in sheet.find_children("*","Control",true,false):
+			var c:Control=found
+			if c.focus_mode!=Control.FOCUS_NONE:
+				settings_focus[c]=c.focus_mode;c.focus_mode=Control.FOCUS_NONE
+	shortcuts=layer_control(base)
+	var shade:=ColorRect.new();shortcuts.add_child(shade);shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);shade.color=Color("#070a14db");shade.mouse_filter=Control.MOUSE_FILTER_STOP
+	panel(shortcuts,Rect2(338,114,604,492),Color("#151d31"),Color("#617394"),24)
+	section_label(shortcuts,"NIGHTWEAVE  /  ПРЕДПОЧТЕНИЯ",370,138,540)
+	txt(shortcuts,"Настройки",368,167,545,52,37,INK)
+	txt(shortcuts,"Настройки применяются сразу.",370,224,540,27,17,DIM)
+	var audio:=btn(shortcuts,"Звук  ·  "+("ВЫКЛ" if muted else "ВКЛ"),370,266,540,49,func():action.emit("mute",null))
+	btn(shortcuts,"Полный экран  ·  "+("ВКЛ" if fullscreen else "ВЫКЛ"),370,325,540,49,func():action.emit("wide",null))
+	panel(shortcuts,Rect2(370,390,540,108),Color("#0d1425"),LINE,13)
+	txt(shortcuts,"УПРАВЛЕНИЕ",384,398,510,24,14,MINT)
+	txt(shortcuts,"WASD / стрелки — движение  ·  мышь — прицел",384,426,510,27,15,INK)
+	txt(shortcuts,"F — автоприцел   K — автоулучшения   1–3 — выбор",384,455,510,27,15,DIM)
+	btn(shortcuts,"Назад",370,532,540,47,close_settings,true)
+	audio.grab_focus()
+
+func pick_role(which:int)->void:
+	role=clampi(which,0,7)
+	if role_buttons.size()!=8:return
+	var hero:Dictionary=HeroData.HEROES[role]
+	var accent:Color=HeroFX.PIGMENT[role]
+	if is_instance_valid(menu_art) and menu_art.has_method("set_accent"):menu_art.set_accent(accent)
+	for k in range(8):
+		var selected:bool=k==role
+		var st:=glass(Color("#35415f") if selected else Color("#1b253b"),accent if selected else Color("#3d4968"),11,4)
+		st.set_border_width_all(2 if selected else 1)
+		role_buttons[k].add_theme_stylebox_override("normal",st)
+		# The chosen mark and stronger edge make the state independent of color.
+		if k<hero_markers.size():hero_markers[k].visible=selected
+	hero_portrait.texture=portrait(role)
+	Keepsake.mount_on(hero_portrait,role,accent)
+	hero_title.text=hero.name
+	hero_caption.text=hero.subtitle
+	hero_caption.add_theme_color_override("font_color",accent.lightened(.18))
+	hero_desc.text=hero.text
+	hero_ability_title.text=HeroData.ability_name(role)
+	hero_ability_desc.text=HeroData.ability_description(role)
+	for n in range(3):
+		form_names[n].text=hero.forms[n].name
+		form_labels[n].text=FORM_SUMMARIES[role][n]
+		form_labels[n].tooltip_text=hero.forms[n].description
+	mode.text="Здоровье %d    ·    Скорость %d    ·    Сбор %d    ·    Формы: ур. 5 / 12 / 22"%[hero.hp,hero.speed,hero.magnet]
+	if hero_stats.size()==3:
+		hero_stats[0].text="Здоровье   %d"%hero.hp
+		hero_stats[1].text="Скорость   %d"%hero.speed
+		hero_stats[2].text="Радиус сбора   %d"%hero.magnet
+	pick_gear(hero.weapon)
+
+func lobby(is_host:bool,note:String)->void:
+	clear();sheet=layer_control(base)
+	var paint:=MenuPaint.new();sheet.add_child(paint);paint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	txt(sheet,"NIGHTWEAVE",82,20,550,44,37)
+	txt(sheet,"НОЧНАЯ ВАХТА   /   КООП",84,59,700,25,15,DIM)
+	panel(sheet,Rect2(366,144,548,438),Color("#141d31"),Color("#5a7291"),26)
+	pill(sheet,"СВЯЗЬ  ·  ЛОКАЛЬНАЯ СЕТЬ",397,162,200,30,MINT)
+	txt(sheet,"Открыта комната" if is_host else "Подключаемся",397,198,480,53,35)
+	txt(sheet,"Забег начнётся, когда оба игрока будут в комнате.",399,252,480,33,16,DIM)
+	panel(sheet,Rect2(396,306,488,153),Color("#0e1426"),LINE,16)
+	message=txt(sheet,note,410,323,460,122,19,INK);_wrap_label(message)
+	var back:=btn(sheet,"Назад в меню",396,491,488,54,func():action.emit("exit",null),true)
+	back.grab_focus()
+
+func notice(s:String)->void:
+	if is_instance_valid(message):
+		message.text=s
+		message.add_theme_color_override("font_color",CORAL if not s.is_empty() else DIM)
+
+func set_inspect(held:bool)->void:
+	inspect_held=held
+	if is_instance_valid(inspector):inspector.set_inspect(held)
+func inventory_open()->bool:
+	return is_instance_valid(inspector) and inspector.opened
+func toggle_inventory()->void:
+	if not playing or not is_instance_valid(inspector) or (is_instance_valid(veil) and veil.visible):return
+	inspector.toggle_inventory()
+	_sync_offer_visibility()
+func close_inventory()->void:
+	if is_instance_valid(inspector):inspector.close_inventory()
+	_sync_offer_visibility()
+func wants_pointer()->bool:
+	return not playing or inspect_held or inventory_open() or own_offer_visible or (is_instance_valid(veil) and veil.visible)
+func pointer_over_game_ui()->bool:
+	if not playing:return true
+	if is_instance_valid(inspector) and inspector.pointer_over():return true
+	return is_instance_valid(offer_rail) and offer_rail.is_visible_in_tree() and offer_rail.get_global_rect().has_point(offer_rail.get_global_mouse_position())
+func _sync_offer_visibility()->void:
+	if not is_instance_valid(upgrade_overlay):return
+	upgrade_overlay.visible=own_offer_visible and not inventory_open() and not (is_instance_valid(veil) and veil.visible)
+	if not upgrade_overlay.visible and is_instance_valid(inspector) and inspector.tip_context=="offer":inspector.hide_tip()
+func _choose_rail(i:int)->void:
+	if not own_offer_visible or inventory_open():return
+	sound_action.emit("select")
+	action.emit("upgrade",i)
+func _offer_hover(i:int)->void:
+	if is_instance_valid(inspector):inspector.show_offer_hover(i)
+func _offer_exit(i:int)->void:
+	if is_instance_valid(inspector):inspector.offer_exited(i)
+func _fit_rail_text(l:Label,max_size:int,min_size:int,width:float)->void:
+	var f:Font=l.get_theme_font("font");var fs:=max_size
+	while fs>min_size and f.get_string_size(l.text,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>width:fs-=1
+	l.add_theme_font_size_override("font_size",fs)
+func _fit_rail_delta(l:Label)->void:
+	l.add_theme_font_size_override("font_size",13)
+	l.clip_text=true;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	l.max_lines_visible=2;l.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;l.size=Vector2(264,41)
+	var f:Font=l.get_theme_font("font");var fs:=13
+	while fs>12 and f.get_string_size(l.text,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>500.:fs-=1
+	l.add_theme_font_size_override("font_size",fs)
+
+func enter()->void:
+	clear();playing=true;hud=layer_control(base)
+	# Essential combat facts remain in a compact safe zone, not over the heroine.
+	var player_panel:=panel(hud,Rect2(12,12,290,111),Color("#10182ae8"),Color("#526581"),15)
+	hud_portrait=picture(player_panel,null,8,8,58,58,true)
+	panel(player_panel,Rect2(74,9,2,57),MINT,MINT,1)
+	health=txt(player_panel,"",84,7,197,27,17,INK)
+	hpbar=bar(player_panel,84,38,195,9,CORAL)
+	xpbar=bar(player_panel,84,55,195,5,MINT)
+	milestone=txt(player_panel,"",83,63,200,19,12,DIM)
+	gear_hud=txt(player_panel,"",8,82,272,24,15,INK)
+	var timer_panel:=panel(hud,Rect2(516,12,248,62),Color("#10182ae8"),Color("#435b78"),17)
+	state_label=txt(timer_panel,"",0,5,248,30,20,MINT);center(state_label)
+	score=txt(timer_panel,"",0,33,248,22,14,DIM);center(score)
+	partner_panel=panel(hud,Rect2(970,12,298,58),Color("#10182ae8"),Color("#526581"),15)
+	partner=txt(partner_panel,"",14,5,270,27,15,INK);partner.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	partner_bar=bar(partner_panel,14,39,270,7,CORAL)
+	partner_panel.hide()
+	branch_panel=panel(hud,Rect2(12,133,290,108),Color("#10182ae8"),Color("#62718e"),14)
+	branch_title=txt(branch_panel,"",11,7,268,26,15,MINT)
+	branch_body=txt(branch_panel,"",11,35,268,66,14,INK);_wrap_label(branch_body)
+	branch_panel.visible=false
+	ability_hud=txt(hud,"",16,126,287,25,13,MINT)
+	ability_hud.add_theme_constant_override("outline_size",4);ability_hud.add_theme_color_override("font_outline_color",BG)
+	hint=txt(hud,"",15,685,1250,25,14,DIM)
+	hint.add_theme_constant_override("outline_size",4);hint.add_theme_color_override("font_outline_color",BG)
+	# R7: compact live right rail, no fullscreen shade, no focus stealing.
+	upgrade_overlay=layer_control(hud)
+	offer_rail=panel(upgrade_overlay,Rect2(966,82,302,407),Color("#121a2cc9"),Color("#65789766"),12)
+	upgrade_portrait=picture(upgrade_overlay,null,978,88,23,23,true);upgrade_portrait.hide()
+	level_label=txt(upgrade_overlay,"",977,86,280,29,18,MINT)
+	upgrade_info=txt(upgrade_overlay,"",978,113,278,20,13,DIM)
+	cards=layer_control(upgrade_overlay)
+	for n in range(3):
+		var i:=n
+		var b:=btn(cards,"",975,135+n*112,284,106,func():_choose_rail(i),false,false)
+		b.focus_mode=Control.FOCUS_NONE
+		b.mouse_entered.connect(func():_offer_hover(i))
+		b.mouse_exited.connect(func():_offer_exit(i))
+		b.add_theme_stylebox_override("normal",glass(Color("#1a2540"),MINT,12,4));slots.append(b)
+		var accent_plate:=panel(b,Rect2(4,4,276,42),Color("#22304a55"),Color.TRANSPARENT,7)
+		card_accents.append(accent_plate)
+		var glyph:=Glyph.new();b.add_child(glyph);glyph.position=Vector2(5,7);glyph.size=Vector2(74,70);glyph.scale=Vector2(.43,.43);glyph.set_compact(true);card_glyphs.append(glyph)
+		var tier:=txt(b,"",41,3,207,18,11,MINT);card_tiers.append(tier)
+		var key:=pill(b,str(i+1),254,4,23,21,MINT);key.add_theme_font_size_override("font_size",13)
+		var title:=txt(b,"",41,20,235,25,16,INK);card_titles.append(title)
+		var category:=txt(b,"",41,43,235,17,12,DIM);category.hide();card_categories.append(category)
+		var ranks:=txt(b,"",10,45,264,19,12,MINT);card_ranks.append(ranks)
+		var delta:=txt(b,"",10,64,264,41,13,INK);delta.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;delta.max_lines_visible=2;delta.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;card_deltas.append(delta)
+		# Full effect/flavor/evolution remain exact data in the Alt tooltip, not truncated in the rail.
+		var flavor:=txt(b,"",0,0,1,1,12,DIM);flavor.hide();card_flavors.append(flavor)
+		var desc:=txt(b,"",0,0,1,1,12,DIM);desc.hide();card_desc.append(desc)
+		var evo:=txt(b,"",0,0,1,1,12,MINT);evo.hide();card_evolutions.append(evo)
+		b.tooltip_text=""
+	wait_panel=Control.new();upgrade_overlay.add_child(wait_panel);wait_panel.hide()
+	upgrade_footer=txt(upgrade_overlay,"Alt  ·  полный эффект",977,468,279,18,12,DIM);center(upgrade_footer)
+	upgrade_overlay.visible=false;cards.visible=false
+	inspector=InspectUI.new();hud.add_child(inspector);inspector.bind(self)
+	# Existing deliberate shared pause gate, no new scene pause/input method here.
+	veil=layer_control(base)
+	var tint:=ColorRect.new();veil.add_child(tint);tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);tint.color=Color("#080b16cf");tint.mouse_filter=Control.MOUSE_FILTER_STOP
+	panel(veil,Rect2(320,130,640,460),Color("#151e32"),Color("#657897"),23)
+	var eye:=txt(veil,"NIGHTWEAVE   /   ПАУЗА",351,152,578,27,15,MINT);center(eye)
+	veil_head=txt(veil,"",351,185,578,49,32,INK);center(veil_head)
+	veil_count=txt(veil,"",351,236,578,89,73,MINT);center(veil_count)
+	veil_note=txt(veil,"",360,324,560,54,18,DIM);center(veil_note);_wrap_label(veil_note,false)
+	build_summary=txt(veil,"",357,383,566,33,15,INK);center(build_summary)
+	build_stats_label=txt(veil,"",354,418,572,54,15,MINT);center(build_stats_label);_wrap_label(build_stats_label,false)
+	veil_ready=btn(veil,"Я готов",351,488,277,54,func():action.emit("ready",null),true)
+	btn(veil,"В меню",652,488,277,54,func():action.emit("exit",null))
+	veil.visible=false
+
+func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
+	if not playing or not frame.get("players",{}).has(myid):return
+	var p:Dictionary=frame.players[myid]
+	var time:=int(frame.t)
+	if hud_role!=int(p.role):
+		hud_role=int(p.role)
+		hud_portrait.texture=portrait_thumbnail(hud_role)
+	health.text="%s  %d/%d  ·  ур. %d"%[String(HeroData.HEROES[p.role].name).to_upper(),ceili(p.hp),int(p.maxhp),frame.lv]
+	hpbar.max_value=p.maxhp;hpbar.value=p.hp
+	var weapon:=int(p.get("weapon",0))
+	gear_hud.text=Kits.short_name(int(p.role),weapon)+"  ·  "+("перезарядка" if p.get("reloading",0)>0 else "%d/%d зарядов"%[p.get("clip",0),Kits.clip(int(p.role),weapon)])
+	partner.text=""
+	partner_panel.visible=false
+	for pid in frame.players:
+		if int(pid)==myid:continue
+		var b:Dictionary=frame.players[pid]
+		partner_panel.visible=true
+		partner_bar.max_value=float(b.maxhp);partner_bar.value=maxf(0.,float(b.hp))
+		partner.text=String(HeroData.HEROES[b.role].name)+"  •  "+("НУЖНА ПОМОЩЬ • %d с рядом"%ceili(b.down) if b.down>0 else "%d / %d здоровья"%[ceili(b.hp),ceili(b.maxhp)])
+	var rank_sum:=0
+	for r in p.ranks:rank_sum+=r
+	build_summary.text="Ур. %d    ·    Улучшений: %d    ·    Стражей побеждено: %d"%[frame.lv,rank_sum,frame.get("elite_kills",0)]
+	var stat_signature:=str([p.ranks,p.get("weapon",0),p.get("form_mask",0),frame.lv])
+	if stat_signature!=build_stats_signature:
+		build_stats_signature=stat_signature
+		var current_stats:Dictionary=Upgrades.build_stats(p,int(frame.lv))
+		var active_count:=0
+		for link in current_stats.active_synergies:
+			if bool(link.get("active",false)):active_count+=1
+		build_stats_label.text="Урон %.1f  ·  Атака %.2f с  ·  Заряды %d  ·  Крит %.0f%%\nСкорость %.0f  ·  Личная сила %.1f  ·  Связок %d"%[current_stats.attack_damage,current_stats.attack_interval,current_stats.charges,current_stats.crit*100.,current_stats.speed,current_stats.signature_strength,active_count]
+	xpbar.max_value=frame.threshold;xpbar.value=frame.xp
+	var hero:Dictionary=HeroData.HEROES[p.role]
+	var step:int=clampi(int(p.get("form",0)),0,3)
+	var recent_index:int=p.get("form_recent",-1)
+	var recent:bool=recent_index>=0 and recent_index<3 and p.get("form_age",999.)<7.
+	var evolution:Array=p.get("evolve",[])
+	var active_names:=PackedStringArray()
+	for n in range(3):
+		if (int(p.get("form_mask",0))&(1<<n))!=0:active_names.append(hero.forms[n].name)
+	branch_title.text=("ФОРМА: "+hero.forms[recent_index].name if recent else ("ВЫБОР ФОРМЫ    •    %d / 3"%step if not evolution.is_empty() else ("СЛЕДУЮЩАЯ · УР. %d"%Sim.MILESTONES[step] if step<3 else "ВСЕ 3 ФОРМЫ РАСКРЫТЫ")))
+	var branch_size:=15
+	var branch_font:=branch_title.get_theme_font("font")
+	while branch_size>12 and branch_font.get_string_size(branch_title.text,HORIZONTAL_ALIGNMENT_LEFT,-1,branch_size).x>264.:
+		branch_size-=1
+	branch_title.add_theme_font_size_override("font_size",branch_size)
+	branch_body.text=(hero.forms[recent_index].description if recent else ("Выбери форму способности справа." if not evolution.is_empty() else (("Открыты: "+", ".join(active_names)) if not active_names.is_empty() else hero.subtitle+" · Первая форма на уровне 5.")))
+	branch_panel.visible=recent or not evolution.is_empty()
+	ability_hud.visible=not branch_panel.visible
+	ability_hud.text=HeroData.ability_name(int(p.role))+("  ·  Форма на ур. %d"%Sim.MILESTONES[step] if step<3 else "  ·  3 формы")
+	milestone.text="Опыт %d%%  ·  Формы %d/3"%[clampi(roundi(100.*float(frame.xp)/maxf(1.,float(frame.threshold))),0,100),step]
+	state_label.text="%02d:%02d   /   %s"%[int(time/60.),time%60,cycle_names[int(frame.season)%4]]
+	score.text="%s   ·   Побеждено: %d"%[net_mode,frame.kills]
+	hint.text="WASD · движение   F · прицел: %s   K · улучшения: %s   Alt · навыки   Tab · инвентарь   Esc · пауза"%["АВТО" if auto else "МЫШЬ + ЛКМ","АВТО" if p.autoup else "ВРУЧНУЮ"]
+	if p.down>0:
+		hint.text="Вахта окончена." if bool(frame.get("defeated",false)) or net_mode=="Соло" else "Ты повержена. Напарник должен оставаться рядом ещё %d с."%ceili(p.down)
+	else:
+		for pid in frame.players:
+			if int(pid)!=myid and float(frame.players[pid].down)>0.:
+				hint.text="Спаси напарника: подойди и оставайся рядом %d с. Если упадут оба — забег окончен."%ceili(frame.players[pid].down)
+				break
+	var hero_pick:bool=not evolution.is_empty()
+	var has_offer:bool=hero_pick or (p.pending>0 and p.cards.size()>0)
+	var was_offer:=own_offer_visible
+	own_offer_visible=has_offer
+	cards.visible=has_offer;wait_panel.visible=false
+	if has_offer and not was_offer:sound_action.emit("open")
+	elif was_offer and not has_offer:sound_action.emit("close")
+	_sync_offer_visibility()
+	if has_offer:
+		upgrade_portrait.texture=hud_portrait.texture
+		level_label.text="НОВАЯ ФОРМА" if hero_pick else "УСИЛЕНИЯ · УР. %d"%int(frame.lv)
+		upgrade_info.text="Бой идёт · мышь или 1–3" if hero_pick else "Бой идёт · выборов: %d · 1–3"%int(p.pending)
+		if not hero_pick and int(p.get("migration_credits",0))>0:
+			upgrade_info.text="Старые очки: %d · +1 ранг · 1 / 2 / 3"%int(p.migration_credits)
+		var signature:=str([hero_pick,evolution,p.cards,p.get("card_rarity",[]),p.get("offer_seq",0),p.ranks,p.role,p.get("weapon",0),p.get("form_mask",0),p.get("migration_credits",0),frame.lv])
+		if signature!=upgrade_last_signature:
+			upgrade_last_signature=signature
+			offer_tip_data.clear()
+			for i in 3:
+				slots[i].visible=i<evolution.size() if hero_pick else i<p.cards.size()
+				if not slots[i].visible:offer_tip_data.append({});continue
+				var rarity_color:Color=CLASS_EVOLUTION
+				var class_color:Color=CLASS_EVOLUTION
+				var card:=Upgrades.TRANSFORM
+				var tip_data:Dictionary={}
+				if hero_pick:
+					var form_index:=int(evolution[i]);var form:Dictionary=hero.forms[form_index]
+					card_tiers[i].text="ФОРМА  ·  КЛАССОВОЕ"
+					card_categories[i].text="КЛАССОВОЕ · "+str(hero.name)
+					card_titles[i].text=form.name
+					card_flavors[i].text=HeroData.ability_name(int(p.role))
+					card_ranks[i].text="Форма %d → %d  ·  до конца забега"%[step,step+1]
+					card_deltas[i].text=FORM_SUMMARIES[int(p.role)][form_index]
+					card_desc[i].text=form.description;card_evolutions[i].text="Сохраняется до конца забега"
+					card_glyphs[i].apply_form(int(p.role),form_index,class_color)
+					tip_data={"name":form.name,"class":"КЛАССОВОЕ","rank":str(step)+" → "+str(step+1),"total":"Новая форма: "+card_deltas[i].text,"effect":form.description,"extra":"Сохраняется до конца забега","color":class_color}
+				else:
+					card=int(p.cards[i])
+					if not Upgrades.allowed_for(card,int(p.role)):
+						slots[i].visible=false;offer_tip_data.append({});continue
+					var rarities:Array=p.get("card_rarity",[])
+					var rarity:=clampi(int(rarities[i]) if i<rarities.size() else 0,0,3)
+					rarity_color=Upgrades.RARITY_COLORS[rarity]
+					var tag:=Upgrades.class_tag(card,int(p.role))
+					var class_tag:="КЛАССОВОЕ" if tag=="class" else ("ЛИЧНОЕ" if tag=="personal" else "ОБЩЕЕ")
+					class_color=CLASS_EVOLUTION if class_tag=="КЛАССОВОЕ" else (CLASS_PERSONAL if class_tag=="ЛИЧНОЕ" else CLASS_COMMON)
+					var rank:=int(p.ranks[card])
+					var view:Dictionary=Upgrades.presentation(card,int(p.role),rank,rarity,p,int(frame.lv))
+					var current:Dictionary=Upgrades.current_effect(card,int(p.role),rank,p,int(frame.lv))
+					card_tiers[i].text=Upgrades.RARITY_NAMES[rarity].to_upper()+" · "+class_tag
+					card_categories[i].text=class_tag+" · "+(str(hero.name) if class_tag=="КЛАССОВОЕ" else str(view.category))
+					card_titles[i].text=str(view.name)
+					card_flavors[i].text=Upgrades.title(card,int(p.role))
+					card_ranks[i].text="Преображение" if card==Upgrades.TRANSFORM else "Ранг %d → %d  (+%d)%s"%[rank,int(view.after_rank),int(view.grant),("" if bool(view.get("uncapped",false)) else "  ·  макс. %d"%int(view.cap))]
+					card_deltas[i].text=str(view.delta);card_desc[i].text=str(view.effect);card_evolutions[i].text=str(view.evolution)
+					# Class traits include the rank transition in their authoritative delta.
+					# It is already printed above; removing only that redundant prefix keeps
+					# the live rail readable. The Alt tooltip retains the complete original.
+					if card_deltas[i].text.begins_with("Ранг ") and card_deltas[i].text.find(": ")>=0:
+						card_deltas[i].text=card_deltas[i].text.substr(card_deltas[i].text.find(": ")+2)
+					card_glyphs[i].apply(card,int(p.role),class_color)
+					var total:="Сейчас: "+str(current.get("total",current.get("summary","Нет")))+"\nПосле выбора: "+str(view.delta)
+					tip_data={"name":view.name,"class":class_tag+(" · "+str(hero.name) if class_tag=="КЛАССОВОЕ" else "")+" · "+Upgrades.RARITY_NAMES[rarity],"rank":str(rank)+" → "+str(view.after_rank),"total":total,"effect":view.effect,"extra":view.evolution,"color":class_color}
+				_fit_rail_text(card_titles[i],16,13,232.)
+				_fit_rail_text(card_ranks[i],12,11,262.)
+				_fit_rail_delta(card_deltas[i])
+				card_accents[i].add_theme_stylebox_override("panel",tone(Color("#1d2940").lerp(class_color,.055),Color.TRANSPARENT,7))
+				card_tiers[i].add_theme_color_override("font_color",rarity_color)
+				card_categories[i].add_theme_color_override("font_color",class_color)
+				card_ranks[i].add_theme_color_override("font_color",rarity_color)
+				var st:=glass(Color("#1b2840"),rarity_color,12,3);st.set_border_width_all(1)
+				slots[i].add_theme_stylebox_override("normal",st)
+				slots[i].add_theme_stylebox_override("hover",glass(Color("#2e3c56"),rarity_color,12,4))
+				slots[i].add_theme_stylebox_override("pressed",tone(Color("#45536c"),rarity_color,12))
+				offer_tip_data.append(tip_data)
+			var rail_bottom:=299.
+			for slot in slots:
+				if slot.visible:rail_bottom=maxf(rail_bottom,slot.position.y+slot.size.y)
+			offer_rail.size.y=rail_bottom-offer_rail.position.y+20.
+			upgrade_footer.position.y=rail_bottom
+			inspector.set_offers(slots,offer_tip_data)
+	else:
+		upgrade_last_signature=""
+		if was_offer:inspector.set_offers(slots,[])
+	inspector.refresh(frame,myid)
+
+func defeat(frame:Dictionary,net_mode:String,recorded:bool=true)->void:
+	if is_instance_valid(defeat_panel):return
+	playing=false
+	close_inventory();set_inspect(false);own_offer_visible=false
+	if is_instance_valid(upgrade_overlay):upgrade_overlay.hide()
+	if is_instance_valid(veil):veil.hide()
+	defeat_panel=layer_control(base)
+	var shade:=ColorRect.new();defeat_panel.add_child(shade);shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color=Color("#080b16ee");shade.mouse_filter=Control.MOUSE_FILTER_STOP
+	panel(defeat_panel,Rect2(314,118,652,484),Color("#172036"),Color("#a96e88"),26)
+	var tag:=pill(defeat_panel,"NIGHTWEAVE  ·  ИТОГИ ВАХТЫ",493,140,294,33,CORAL)
+	var title:=txt(defeat_panel,"Ночь пережита?",345,190,590,54,39,INK);center(title)
+	title.text="Вахта окончена"
+	var note:=txt(defeat_panel,Keepsake.postscript(frame,hud_role),348,246,584,37,18,DIM);center(note)
+	var seconds:=int(frame.get("t",0.))
+	var nums:=["%02d:%02d"%[int(seconds/60.),seconds%60],str(int(frame.get("lv",1))),str(int(frame.get("kills",0)))]
+	var names:=["ВРЕМЯ В НОЧИ","УРОВЕНЬ","ПОБЕЖДЕНО"]
+	for i in 3:
+		var x:=344.+201.*i
+		panel(defeat_panel,Rect2(x,307,190,103),Color("#0d1426"),LINE,15)
+		var n:=txt(defeat_panel,nums[i],x,316,190,49,35,MINT);center(n)
+		var k:=txt(defeat_panel,names[i],x,366,190,32,14,DIM);center(k)
+	var copy:=txt(defeat_panel,"Следующая вахта начинается заново." if recorded else "Не удалось сохранить результат забега.",348,430,584,35,17,DIM);center(copy)
+	var back:=btn(defeat_panel,"В меню  /  НОВЫЙ ЗАБЕГ",348,489,584,61,func():action.emit("defeat_menu",null),true)
+	back.grab_focus()
+
+func pause_view(status:Dictionary)->void:
+	if not playing:return
+	var phase:String=status.get("phase","live")
+	var appeared:bool=not veil.visible and phase!="live"
+	veil.visible=phase!="live"
+	if not veil.visible:
+		_sync_offer_visibility()
+		return
+	close_inventory();set_inspect(false);_sync_offer_visibility()
+	veil_head.text="Возвращаемся в ночь" if phase=="countdown" else "Общая пауза"
+	veil_count.text=str(status.get("seconds",5)) if phase=="countdown" else "Ⅱ"
+	veil_note.text="Оба игрока готовы. Любая новая пауза отменит отсчёт." if phase=="countdown" else ("Нажми Esc ещё раз или выбери «Я готов»." if status.get("local_manual",false) else "Оба игрока должны вернуться в игру и снять паузу.")
+	veil_ready.disabled=not status.get("local_manual",false)
+	if appeared and not veil_ready.disabled:veil_ready.grab_focus()

@@ -1,0 +1,92 @@
+extends RefCounted
+## Pixel atlas reader. Foot contact (48,89); no transforms or timelines own physics.
+const CELL := Vector2(96,96)
+const FOOT := Vector2(48,89)
+## Two steps across roughly two displayed body lengths per cycle.
+const RUN_STRIDE := 112.0
+const IDS := ["nema","rinn","mara","teira","essa","saya","luma","vega"]
+const CAST_BEATS := [0.048,0.091,0.126,0.172,0.216,0.274,0.332,0.400]
+const HIT_BEATS := [0.045,0.095,0.160,0.240]
+static var _sheets: Dictionary = {}
+static var _runs: Dictionary = {}
+static var _hybrids: Dictionary = {}
+
+static func _beat(age:float,ends:Array) -> int:
+	for i in ends.size():
+		if age < float(ends[i]):
+			return i
+	return ends.size()-1
+
+static func frame_for(data:Dictionary, world_time:float, hero_index:int) -> Vector2i:
+	var hit_age := float(data.get("hit_age",999.0))
+	var action_age := float(data.get("action_age",999.0))
+	if float(data.get("down",0.0)) > 0.0:
+		var age := float(data.get("down_age",minf(hit_age,6.0-float(data.get("down",0.0)))))
+		return Vector2i(clampi(floori(maxf(age,0.0)*11.5),0,5),4)
+	if hit_age >= 0.0 and hit_age < 0.24:
+		return Vector2i(_beat(hit_age,HIT_BEATS),3)
+	if action_age >= 0.0 and action_age < 0.40:
+		return Vector2i(_beat(action_age,CAST_BEATS),2)
+	if bool(data.get("moving",false)):
+		return Vector2i(posmod(floori(world_time*13.0)+hero_index,8),1)
+	return Vector2i(posmod(floori(world_time*4.8)+2*hero_index,8),0)
+
+static func region_for(data:Dictionary, world_time:float, hero_index:int, has_hybrid:bool=true) -> Vector2i:
+	var frame := frame_for(data,world_time,hero_index)
+	if has_hybrid and frame.y == 2 and bool(data.get('moving',false)):
+		return Vector2i(hybrid_column(data,world_time),frame.x)
+	return frame
+
+static func run_column(data:Dictionary, world_time:float)->int:
+	# Production frames use travelled world distance. Standalone previews
+	# without a position stream use a conservative six frames per second.
+	var travelled := float(data.get("run_distance",world_time*168.0))
+	return posmod(floori(travelled*4.0/RUN_STRIDE),4)
+
+static func hybrid_column(data:Dictionary, world_time:float)->int:
+	var travelled:=float(data.get("run_distance",world_time*168.0))
+	return posmod(floori(travelled*8.0/RUN_STRIDE),8)
+
+static func selected_clip(data:Dictionary,world_time:float,hero_index:int)->String:
+	var f:=frame_for(data,world_time,hero_index)
+	if f.y==2 and bool(data.get("moving",false)):return "cast_walk"
+	if f.y==1:return "run4"
+	return "motion"
+
+static func draw(canv:Node2D, hero_index:int, foot:Vector2, sx:float, data:Dictionary, world_time:float, tint:Color=Color.WHITE, scale_px:float=0.61) -> bool:
+	if hero_index < 0 or hero_index >= IDS.size():
+		return false
+	if not _sheets.has(hero_index):
+		var path := "res://assets/heroes/h%02d/motion.png" % (hero_index+1)
+		if not ResourceLoader.exists(path):
+			return false
+		_sheets[hero_index] = load(path) as Texture2D
+	var tex := _sheets[hero_index] as Texture2D
+	if tex == null: return false
+	var f := frame_for(data,world_time,hero_index)
+	var clip:=selected_clip(data,world_time,hero_index)
+	if clip=="cast_walk":
+		if not _hybrids.has(hero_index):
+			var alt := "res://assets/heroes/h%02d/cast_walk.png" % (hero_index+1)
+			if ResourceLoader.exists(alt):_hybrids[hero_index] = load(alt) as Texture2D
+		if _hybrids.has(hero_index):
+			tex = _hybrids[hero_index] as Texture2D
+			f = region_for(data,world_time,hero_index,true)
+			# Strafe towards the actual attack during its brief pose, then
+			# return to the directional run atlas without resetting gait.
+			var aim:Vector2=data.get("f",Vector2.RIGHT)
+			if absf(aim.x)>.08:sx=-1. if aim.x<0. else 1.
+	elif clip=="run4":
+		if not _runs.has(hero_index):
+			_runs[hero_index] = load("res://assets/heroes/h%02d/run4.png" % (hero_index+1))
+		tex = _runs[hero_index] as Texture2D
+		var v:Vector2 = data.get("move_dir",Vector2.RIGHT)
+		var row := (0 if v.y < 0 else 1) if absf(v.y)>absf(v.x) else (2 if v.x<0 else 3)
+		f = Vector2i(run_column(data,world_time),row)
+		sx = 1.0
+	canv.draw_set_transform(foot.round(),0.0,Vector2(-1.0 if sx<0 else 1.0,1.0)*scale_px)
+	canv.draw_texture_rect_region(tex,Rect2(-FOOT,CELL),Rect2(Vector2(f)*CELL,CELL),tint,false,true)
+	canv.draw_set_transform(Vector2.ZERO,0.0)
+	return true
+
+
