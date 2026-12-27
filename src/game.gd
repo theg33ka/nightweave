@@ -11,7 +11,7 @@ const Discovery=preload("res://net/lan_discovery.gd")
 const ReleaseUpdates = preload("res://src/release_updates.gd")
 var release_updates: Node
 const PORT:=27841
-const VER:=11
+const VER:=12
 const Lobby=preload("res://src/coop_lobby.gd")
 # Revised progression is still save schema v2, but R6 owns its own checkpoint.
 const LEGACY_R5_SAVE:="user://midnight-heroes.watch"
@@ -115,12 +115,23 @@ func pref()->void:
 	var cfg:=ConfigFile.new()
 	cfg.set_value("user","fullscreen",wide);cfg.set_value("user","host",address);cfg.set_value("user","mute",muted);cfg.set_value("user","auto",auto_aim)
 	Sound.levels_to_config(cfg,audio_levels);cfg.save(PREF);audio_pref_delay=0.
+var quit_pending:=false
+func _quit_game()->void:
+	if quit_pending:return
+	quit_pending=true
+	set_process(false);set_physics_process(false)
+	if is_instance_valid(sfx):sfx.release_audio()
+	# AudioServer mixes asynchronously. Allow a short final mix window after
+	# stopping streams, rather than freeing active WAV playbacks mid-block.
+	await get_tree().create_timer(.12,true).timeout
+	get_tree().quit()
+
 func _notification(what:int)->void:
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
 		if audio_pref_delay>0.:pref()
 		save_game()
 		if is_instance_valid(sfx):sfx.halt()
-		get_tree().quit()
+		_quit_game()
 func _show_menu(msg:String)->void:
 	inspect_held=false;alt_event_down=false;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	state="menu";mode="menu";myid=1;sim=null;current={};checkpoint_owned=false;art.hide();settings_pause_owned=false
@@ -172,7 +183,7 @@ func _action(cmd:String,v:Variant)->void:
 			if audio_pref_delay>0.:pref()
 			save_game()
 			sfx.halt()
-			get_tree().quit()
+			_quit_game()
 func _ui_sound(kind:String)->void:
 	match kind:
 		"hover":sfx.ui_hover()
@@ -750,16 +761,16 @@ func _qa_tick(dt:float)->void:
 		if state=="menu" and qa_stage==1:
 			for label in ui.base.find_children("*","Label",true,false):
 				if label.is_visible_in_tree() and "Разные версии Nightweave" in String(label.text):
-					_qa_note("version_rejected_visible");_qa_note("done");get_tree().quit(0);return
+					_qa_note("version_rejected_visible");_qa_note("done");_quit_game();return
 			push_error("Compatibility refusal message not visible");get_tree().quit(7);return
 		if qa_s>16.:push_error("Compatibility test timeout");get_tree().quit(4);return
 		return
 	if qa_role=="menu":
 		if qa_s>capture_at:
 			if DisplayServer.get_name()!="headless":get_viewport().get_texture().get_image().save_png(qa_dir.path_join("menu.png"))
-			_qa_note("done");get_tree().quit()
+			_qa_note("done");_quit_game()
 		return
-	if qa_stage==9 and _qa_exists("host","done") and _qa_exists("join","done"):get_tree().quit();return
+	if qa_stage==9 and _qa_exists("host","done") and _qa_exists("join","done"):_quit_game();return
 	if qa_role=="host" and qa_stage==7 and state=="lobby":
 		_qa_note("guest_left")
 		leave("",false)
@@ -792,7 +803,7 @@ func _qa_tick(dt:float)->void:
 			_qa_note("solo_started");qa_stage=1
 			if DisplayServer.get_name()!="headless":
 				get_viewport().get_texture().get_image().save_png(qa_dir.path_join("solo.png"))
-		if now>capture_at+2.: _qa_note("done");get_tree().quit()
+		if now>capture_at+2.: _qa_note("done");_quit_game()
 		return
 	if current.players.size()!=2:return
 	if qa_stage==0 and now>2 and current.mobs.size()>0:
@@ -944,7 +955,7 @@ func _qa_release_visual()->void:
 	_publish_frame(false)
 	if not _qa_visual_check(state=="defeated" and ui.defeat_panel.visible,"authoritative defeat UI"):return
 	if not _qa_visual_check(await _qa_visual_shot("09-result"),"result frame"):return
-	_qa_note("done");get_tree().quit(0)
+	_qa_note("done");_quit_game()
 
 # Real retail rendering from a late checkpoint created by an independent,
 # entirely normal 60 Hz simulation. Explicit fixture, not a 20-minute human run.
@@ -972,4 +983,4 @@ func _qa_release_late()->void:
 	var total:=0.
 	for n in frame_us:total+=n
 	print("R6 LATE REAL RENDER: from_s=",elapsed," to_s=",sim.t," level=",sim.lv," peak_actual_mobs=",max_mobs," frames=",frame_us.size()," mean_frame_ms=",total/float(frame_us.size())/1000.," p95_frame_ms=",float(frame_us[int((frame_us.size()-1)*.95)])/1000.)
-	_qa_note("done");get_tree().quit(0)
+	_qa_note("done");_quit_game()

@@ -372,7 +372,7 @@ func menu(saved:bool,note:String="",address:String="",muted:bool=false,wide:bool
 	hero_title=txt(sheet,"",323,281,475,42,38)
 	hero_caption=txt(sheet,"",325,325,470,25,16,MINT)
 	hero_desc=txt(sheet,"",325,352,468,49,15,DIM);hero_desc.hide()
-	section_label(sheet,"ОСНОВНАЯ АТАКА  ·  ЛИЧНАЯ СПОСОБНОСТЬ",325,351,466)
+	section_label(sheet,"ОСНОВНАЯ АТАКА",325,351,466)
 	hero_ability_title=txt(sheet,"",325,373,466,28,21,INK)
 	hero_ability_desc=txt(sheet,"",325,403,466,67,15,DIM);_wrap_label(hero_ability_desc)
 	for n in 3:
@@ -391,7 +391,7 @@ func menu(saved:bool,note:String="",address:String="",muted:bool=false,wide:bool
 	panel(sheet,Rect2(853,104,400,589),Color("#121a2bf5"),Color("#455270"),22)
 	section_label(sheet,"02   /   ПОДГОТОВКА",875,116,355)
 	txt(sheet,"Выйти в ночь",874,145,356,42,33)
-	txt(sheet,"Вариант личной способности",875,190,355,25,16,DIM)
+	txt(sheet,"Вариант основной атаки",875,190,355,25,16,DIM)
 	for n in range(3):
 		var k:=n
 		var b:=btn(sheet,"",874+n*119,217,115,40,func():pick_gear(k))
@@ -800,7 +800,7 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 		var active_count:=0
 		for link in current_stats.active_synergies:
 			if bool(link.get("active",false)):active_count+=1
-		build_stats_label.text="Урон %.1f  ·  Цикл %.2f с  ·  Крит %.0f%%\nСкорость %.0f  ·  Личная сила %.1f  ·  Связок %d"%[current_stats.attack_damage,current_stats.attack_interval,current_stats.crit*100.,current_stats.speed,current_stats.signature_strength,active_count]
+		build_stats_label.text="Урон %.1f  ·  Цикл %.2f с  ·  Крит %.0f%%\nСкорость %.0f  ·  Закалка %.1f%%  ·  Созвучий %d"%[current_stats.attack_damage,current_stats.attack_interval,current_stats.crit*100.,current_stats.speed,100.*float(current_stats.damage_reduction),active_count]
 	xpbar.max_value=frame.threshold;xpbar.value=frame.xp
 	var hero:Dictionary=HeroData.HEROES[p.role]
 	var step:int=clampi(int(p.get("form",0)),0,1)
@@ -890,10 +890,10 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 					var current:Dictionary=Upgrades.current_effect(card,int(p.role),rank,p,int(frame.lv))
 					affected_offer=not str(view.get("affected","")).is_empty()
 					card_tiers[i].text=Upgrades.RARITY_NAMES[rarity].to_upper()+" · "+class_tag
-					card_categories[i].text=class_tag+" · "+(str(hero.name) if class_tag=="КЛАССОВОЕ" else str(view.category))
+					card_categories[i].text=str(view.category)+" · "+(str(hero.name) if class_tag=="КЛАССОВОЕ" else class_tag.to_lower())
 					card_titles[i].text=str(view.name)
 					card_flavors[i].text=Upgrades.title(card,int(p.role))
-					card_ranks[i].text="Преображение" if card==Upgrades.TRANSFORM else "Ранг %d → %d  (+%d)%s"%[rank,int(view.after_rank),int(view.grant),("" if bool(view.get("uncapped",false)) else "  ·  макс. %d"%int(view.cap))]
+					card_ranks[i].text="Форма" if card==Upgrades.TRANSFORM else "Ранг %d → %d  (+%d)%s"%[rank,int(view.after_rank),int(view.grant),("" if bool(view.get("uncapped",false)) else "  ·  макс. %d"%int(view.cap))]
 					card_deltas[i].text=str(view.delta);card_desc[i].text=str(view.effect);card_evolutions[i].text=str(view.evolution)
 					# Class traits include the rank transition in their authoritative delta.
 					# It is already printed above; removing only that redundant prefix keeps

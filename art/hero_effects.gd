@@ -470,7 +470,13 @@ static func charge_smooth(n:CanvasItem,c:Vector2,d:Vector2,reach:float,left:floa
 	for j in 9:
 		var u:=float(j)/9.
 		n.draw_line(c.lerp(end,u),c.lerp(end,u+.062),Color(col,col.a*.52),1.5,true)
+	# A detached, visibly charged focal crystal is the actual beam origin.
+	# Its axis is shown for the whole charge, even while the body keeps running.
 	halo(n,c,18.+8.*(1.-clampf(left/.5,0.,1.)),col,.72)
+	n.draw_circle(c,6.2,Color(PIGMENT[7],.84))
+	n.draw_arc(c,8.5,0.,TAU,24,Color(PIGMENT[7],.85),1.6,true)
+	n.draw_circle(c,2.7,Color("#f5fff0"))
+	n.draw_line(c+d*4.,c+d*10.,Color(PIGMENT[7],.9),2.2,true)
 	cut_star(n,end,7.,col)
 
 static func orbit_blade(n:CanvasItem,c:Vector2,angle:float,role:int=-1)->void:

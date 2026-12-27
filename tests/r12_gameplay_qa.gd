@@ -142,9 +142,9 @@ func presentation()->void:
 	ui.free()
 	var sound:=Sound.new();root.add_child(sound);sound.audit_dry_run=true
 	sound.blocked=true;sound.nudge()
-	check(int(sound.heard.get("ui_hover",0))==1,"nudge remains audible to paused/minimized peer through UI channel")
+	check(int(sound.heard.get("partner_nudge",0))==1,"nudge remains audible to paused/minimized peer through UI channel")
 	sound.nudge()
-	check(int(sound.heard.get("ui_hover",0))==1,"nudge audio has local rate limit")
+	check(int(sound.heard.get("partner_nudge",0))==1,"nudge audio has local rate limit")
 	sound.queue_free()
 func test()->void:
 	targets();progression();latency();presentation()

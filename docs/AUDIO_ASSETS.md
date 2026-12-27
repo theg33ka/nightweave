@@ -1,6 +1,12 @@
+# Nightweave reviewed audio
+
+The game now loads only the user-reviewed audio pools listed in [REVIEWED_AUDIO_ASSETS.json](REVIEWED_AUDIO_ASSETS.json), plus pre-existing warning/countdown cues where no review candidate was requested. The manifest contains author, source link, license, preparation notes, additional source links, and exact file SHA-256. All third-party assets are CC0-1.0; some are licensed HQ previews. The original approved generated blunt hit is byte-identical to the reviewed local reference. No rejected candidate is selected by the audio bank.
+
+Rin uses six isolated takes rather than the multi-take audition sequence. Vega has independent charge, firing and beam contact cues. Combat contacts use source and target metadata, with critical and death recorded independently; repeated area ticks and piercing contacts are rate limited. The approved wind and cricket ambience replaces the generated horror beds; the music bus and personal volume are retained, but no unapproved music track is loaded. The approved Mara contact preserves its original transient, then stretches/lowers the tail with progressive low-pass filtering and fade. Historical generation details are retained below for provenance. Obsolete generated release copies were removed; the original local source material and Git history are retained. The approved blunt is preserved byte-for-byte in reviewed/ref_blunt.wav.
+
 # Nightweave 1.5.5 audio assets
 
-The 13 WAVs in `assets/audio/` were generated locally with OpenMOSS-Team/MOSS-SoundEffect-v2.0 using original text prompts, then edited into game-ready files. No third-party recordings or recognizable music were added. Model source: https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0 (model repository license Apache-2.0). The game does not require the model or any of its dependencies.
+The 13 WAVs shipped in version 1.5.5 were generated locally with OpenMOSS-Team/MOSS-SoundEffect-v2.0 using original text prompts, then edited into game-ready files. No third-party recordings or recognizable music were added. Model source: https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0 (model repository license Apache-2.0). The game does not require the model or any of its dependencies.
 
 ## Editing and mix
 

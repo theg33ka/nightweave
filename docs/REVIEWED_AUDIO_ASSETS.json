@@ -1,0 +1,445 @@
+{
+  "r3_nema_wave_a": {
+    "review_id": "r3_nema_wave_a",
+    "source": "qubodup · Ocean Wave",
+    "source_url": "https://freesound.org/people/qubodup/sounds/442944/",
+    "license": "CC0-1.0",
+    "sha256": "6b8a899f7c8ceed1e492420bb66f38ae07fed1bd99e238dd316eaa75f5938df0",
+    "review_preparation_notes": "Короткий гребень настоящей морской волны. Без бульканья, шлепка и жёсткого попадания.",
+    "duration_seconds": 0.74,
+    "preview_note": "HQ preview sourced under CC0-1.0; exact reviewed derivative."
+  },
+  "r3_nema_wave_b": {
+    "review_id": "r3_nema_wave_b",
+    "source": "ghosttropic · Short Sand Beach: Waves 2",
+    "source_url": "https://freesound.org/people/ghosttropic/sounds/717145/",
+    "license": "CC0-1.0",
+    "sha256": "3c2d308527a7ebc72e01b5fb8b8a4c8a9ce1dd23adabf1f8c51f12157b0a1cb3",
+    "review_preparation_notes": "Реальный прибой в шторм, сужен до одной плавной волны. Удар не акцентирован отдельным шлепком.",
+    "duration_seconds": 0.93,
+    "preview_note": "HQ preview sourced under CC0-1.0; exact reviewed derivative."
+  },
+  "r3_teira_wave_a": {
+    "review_id": "r3_teira_wave_a",
+    "source": "julietclarke · waves crashing.WAV",
+    "source_url": "https://freesound.org/people/julietclarke/sounds/469294/",
+    "license": "CC0-1.0",
+    "sha256": "3828bd6d586deaf6a912d1f17ef053287e8171284d0ccf5cb15978cf5762e50b",
+    "review_preparation_notes": "Запись берега: плавный подъём, шум воды, затихание; без отдельных всплесков.",
+    "duration_seconds": 1.1,
+    "preview_note": "HQ preview sourced under CC0-1.0; exact reviewed derivative."
+  },
+  "r3_teira_wave_b": {
+    "review_id": "r3_teira_wave_b",
+    "source": "ghosttropic · Short Sand Beach: Waves 2",
+    "source_url": "https://freesound.org/people/ghosttropic/sounds/717145/",
+    "license": "CC0-1.0",
+    "sha256": "c7087a292db91987dc150301a0b9e6cc574507267687e9d3162b29cf2524daaa",
+    "review_preparation_notes": "Штормовой прибой, мягкий длинный хвост. Для обратного прохода можно использовать более тихую вариацию.",
+    "duration_seconds": 1.22,
+    "preview_note": "HQ preview sourced under CC0-1.0; exact reviewed derivative."
+  },
+  "r2_sword_swing_a": {
+    "review_id": "r2_sword_swing_a",
+    "source": "qubodup · Swosh Sword Swing (HQ preview)",
+    "source_url": "https://freesound.org/people/qubodup/sounds/59992/",
+    "license": "CC0-1.0",
+    "sha256": "e578be5d48c0477a3d8d00a8d696643391a2cb079ba4450d4770b8600783286a",
+    "review_preparation_notes": "Реальный свист бамбукового прута для имитации взмаха мечом, без контакта.",
+    "duration_seconds": 0.274
+  },
+  "r2_sword_swing_b": {
+    "review_id": "r2_sword_swing_b",
+    "source": "Nomagician · Sword Swing 1 (HQ preview)",
+    "source_url": "https://freesound.org/people/Nomagician/sounds/840716/",
+    "license": "CC0-1.0",
+    "sha256": "d27ec0089ca3f0d8428f8ca15cff399446e96265eb4dba761b803eefed28409e",
+    "review_preparation_notes": "Авторский fantasy sword swing, обрезан хвост и приглушён верх.",
+    "duration_seconds": 0.3
+  },
+  "r2_sword_contact": {
+    "review_id": "r2_sword_contact",
+    "source": "qubodup · Fast Sword Swing Sound (HQ preview) + qubodup · Slash (HQ preview)",
+    "source_url": "https://freesound.org/people/qubodup/sounds/60004/",
+    "license": "CC0-1.0",
+    "sha256": "4ae7d7a1bfc89e8b892f7ad9fe57e47a29baccadb0173086a6c2171f30cbc0c7",
+    "review_preparation_notes": "Два осмысленных слоя: воздух и slash hit sword. Не звук ножа по дереву. Источники слоёв: https://freesound.org/people/qubodup/sounds/442903/",
+    "duration_seconds": 0.325
+  },
+  "r2_crit_a": {
+    "review_id": "r2_crit_a",
+    "source": "Kenney · impactPunch_heavy_002.ogg + Kenney · impactMetal_light_003.ogg",
+    "source_url": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "sha256": "1976162935a9d5d190f6f99e933a0cffe6ff475799062c91ae6a7da8b63f2bac",
+    "review_preparation_notes": "Усиленный тяжёлый контакт и короткий металлический акцент, без длинного звона.",
+    "duration_seconds": 0.272
+  },
+  "r2_crit_b": {
+    "review_id": "r2_crit_b",
+    "source": "Kenney · impactSoft_heavy_004.ogg + lentikula · Ice Spell Impact 2.wav",
+    "source_url": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "sha256": "9aa57792c5eb7b4d641683cda26cfeb98defbf51082067915c00c4c0edf1a387",
+    "review_preparation_notes": "Мягкая атака тела и кристаллическая вспышка; удар слышен даже на низкой громкости. Источники слоёв: https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx",
+    "duration_seconds": 0.275
+  },
+  "r2_mara_a": {
+    "review_id": "r2_mara_a",
+    "source": "Kenney · lowFrequency_explosion_001.ogg + lentikula · Wind Spell Impact 4.wav",
+    "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+    "license": "CC0-1.0",
+    "sha256": "4e9c9de8e646d4adf0df8083d09740cffb2cd084b779c0a0d74e99cf02eaedce",
+    "review_preparation_notes": "Низкочастотный взрыв и всасывающий воздушный слой, длиннее и басовее первого варианта. Источники слоёв: https://lentikula.itch.io/druid-spell-impacts",
+    "duration_seconds": 1.3
+  },
+  "r2_mara_b": {
+    "review_id": "r2_mara_b",
+    "source": "Kenney · spaceEngineLow_002.ogg + Kenney · lowFrequency_explosion_000.ogg",
+    "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+    "license": "CC0-1.0",
+    "sha256": "36e2ca69834eac5114a0d9f465cfcd6f909254313b8add320abdc566e83bcf81",
+    "review_preparation_notes": "Медленный тёмный бас с мягким схлопыванием. Никакого пронзительного свиста.",
+    "duration_seconds": 1.42
+  },
+  "r2_sai_set": {
+    "review_id": "r2_sai_set",
+    "source": "Kenney · forceField_001.ogg + rubberduck · stones_02.ogg",
+    "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+    "license": "CC0-1.0",
+    "sha256": "af36bb59c75976ecc3c9ed2721fb62de9c26e0ae3ff3fb1fa4b7a885b4b781de",
+    "review_preparation_notes": "Установка звучит как появление магической ловушки на земле, а не щелчок замка. Источники слоёв: https://opengameart.org/content/80-cc0-rpg-sfx",
+    "duration_seconds": 0.66
+  },
+  "r2_sai_trigger": {
+    "review_id": "r2_sai_trigger",
+    "source": "lentikula · Plant Spell Impact 3.wav + Kenney · impactSoft_medium_004.ogg",
+    "source_url": "https://lentikula.itch.io/druid-spell-impacts",
+    "license": "CC0-1.0",
+    "sha256": "c5b1b1d2f23077a047ac02a2a2c81083877b684cdc7a9b6df30235e75b3db9c2",
+    "review_preparation_notes": "Органическое срабатывание и мягкое попадание; длительность и громкость рассчитаны на спам. Источники слоёв: https://kenney.nl/assets/impact-sounds",
+    "duration_seconds": 0.45
+  },
+  "r2_vega_hit_a": {
+    "review_id": "r2_vega_hit_a",
+    "source": "RUOK · LaserBeam4.wav",
+    "source_url": "https://opengameart.org/content/action-gameshmup-sfx-pack",
+    "license": "CC0-1.0",
+    "sha256": "9fb87c6a27a9652af36e8d599f9ecc0132e7c86416a9d5d7ee9368599ffb145a",
+    "review_preparation_notes": "Обрезанный лазерный импульс, низкий верх; отдельный звук от выстрела/крита.",
+    "duration_seconds": 0.4
+  },
+  "r2_vega_hit_b": {
+    "review_id": "r2_vega_hit_b",
+    "source": "Kenney · forceField_000.ogg + lentikula · Ice Spell Impact 4.wav",
+    "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+    "license": "CC0-1.0",
+    "sha256": "da01e3de5471a6b9c122ef6d2d55127fa91d313f6e4a6ed32c1cca2f65cbdc83",
+    "review_preparation_notes": "Мягкое рассеивание поля и короткий кристаллический импульс, без удара блантом. Источники слоёв: https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx",
+    "duration_seconds": 0.36
+  },
+  "r2_nudge_a": {
+    "review_id": "r2_nudge_a",
+    "source": "Kenney · pluck_001.ogg + Kenney · pluck_002.ogg",
+    "source_url": "https://kenney.nl/assets/interface-sounds",
+    "license": "CC0-1.0",
+    "sha256": "e93eedafada9d7d4bb0ff5f0b8344f2db6d015abbd6479d4eb840b73d39cd6fb",
+    "review_preparation_notes": "Два неброских щипка как отдельный сигнал ожидания, не обычное подтверждение.",
+    "duration_seconds": 0.333
+  },
+  "r2_nudge_b": {
+    "review_id": "r2_nudge_b",
+    "source": "Kenney · bong_001.ogg",
+    "source_url": "https://kenney.nl/assets/interface-sounds",
+    "license": "CC0-1.0",
+    "sha256": "a31cd5483447485366e4e077557a479c592a869ae343a2b0aadf44542635f2a9",
+    "review_preparation_notes": "Не громкий и не резкий сигнал, слышимый отдельно от меню.",
+    "duration_seconds": 0.318
+  },
+  "ref_blunt": {
+    "review_id": "ref_blunt",
+    "source": "Nightweave · локальный MOSS, одобрено игроком",
+    "source_url": "https://github.com/theg33ka/nightweave/blob/main/docs/AUDIO_ASSETS.md",
+    "license": "Оригинальный локальный ассет",
+    "sha256": "6857161b31f17b67a9bb2b7878bece1f00f5f812ac20653a812064d7669eff75",
+    "review_preparation_notes": "Без изменений относительно 1.5.5. Не использовать для луча или магических попаданий.",
+    "duration_seconds": 1.0
+  },
+  "hit_flesh": {
+    "review_id": "hit_flesh",
+    "source": "Kenney · impactSoft_medium_002.ogg",
+    "source_url": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "sha256": "9e3e7804e70175932bf10fce4f20b28b35e38347a197a667adaaa8dd8bf71274",
+    "review_preparation_notes": "Для обычного урона, не тяжёлого удара. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.11
+  },
+  "hit_armor": {
+    "review_id": "hit_armor",
+    "source": "Kenney · impactMetal_medium_001.ogg",
+    "source_url": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "sha256": "4d7882cc0e7d0c121753d20ca89d138cb8225282e6c87305d94f87f20823f103",
+    "review_preparation_notes": "Пробовать только при попадании в защиту/материал. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.11
+  },
+  "nema_shield": {
+    "review_id": "nema_shield",
+    "source": "Kenney · forceField_002.ogg",
+    "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+    "license": "CC0-1.0",
+    "sha256": "e71b6194b40f9bbdbf5937751b91f64586993d04b8df245b7c3820cb87d87e30",
+    "review_preparation_notes": "Отдельный тихий сигнал активации щита. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.6
+  },
+  "rin_ice": {
+    "review_id": "rin_ice",
+    "source": "lentikula · Ice Spell Impact 3.wav",
+    "source_url": "https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx",
+    "license": "CC0-1.0",
+    "sha256": "8676d0588119fafbb6ea0cd87c0c39d771ba4c6398f1951edd25d451219cff44",
+    "review_preparation_notes": "Для морозного дополнительного эффекта. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.65
+  },
+  "mara_impact": {
+    "review_id": "mara_impact",
+    "source": "lentikula · Earth Spell Impact 2.wav",
+    "source_url": "https://lentikula.itch.io/druid-spell-impacts",
+    "license": "CC0-1.0",
+    "sha256": "2ca3f6d3bd21007d14a1522b1e882955a10bcffd0bf64414dad8797ae61540f4",
+    "notes": "Approved local revision: preserve attack, smoothly pitch the tail down by variable-rate resampling, low-pass sweep 1700→160Hz and extended fade. Original 0.72s.",
+    "duration_seconds": 1.3594791666666666,
+    "review_preparation_notes": "Только срабатывание колодца, не постоянное гудение. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга."
+  },
+  "essa_thorn": {
+    "review_id": "essa_thorn",
+    "source": "lentikula · Plant Spell Impact 1.wav",
+    "source_url": "https://lentikula.itch.io/druid-spell-impacts",
+    "license": "CC0-1.0",
+    "sha256": "dcb589dda75dc75c1230907947df7e3cc27178bb1a7154c3f2b63d6fe916d12d",
+    "review_preparation_notes": "Должен отличаться от металла и водной дуги. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.68
+  },
+  "luma_signal": {
+    "review_id": "luma_signal",
+    "source": "Kenney · laserSmall_003.ogg",
+    "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+    "license": "CC0-1.0",
+    "sha256": "3dc634ff60d0f61f4174e16a7591d8cffe1fe0709373da576d0686d7416b15bd",
+    "review_preparation_notes": "Не низкий удар; короткий эфирный сигнал. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.3
+  },
+  "vega_charge": {
+    "review_id": "vega_charge",
+    "source": "Kenney · forceField_004.ogg",
+    "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+    "license": "CC0-1.0",
+    "sha256": "fc788656848ea811e8a60983c416921c6b404edd079638a6abdd47a5c88fe03e",
+    "review_preparation_notes": "Звучит до выстрела, не при попадании. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.44
+  },
+  "vega_fire_a": {
+    "review_id": "vega_fire_a",
+    "source": "RUOK · BigShot5.wav",
+    "source_url": "https://opengameart.org/content/action-gameshmup-sfx-pack",
+    "license": "CC0-1.0",
+    "sha256": "b66a6a24fe8dd4c91ee6adfc4d5f8bf7402ad1cca8022af1b4c91b8d4a29f3c6",
+    "review_preparation_notes": "Предпочтительный плотный выстрел; звук один даже при промахе. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.42
+  },
+  "vega_fire_b": {
+    "review_id": "vega_fire_b",
+    "source": "RUOK · LaserShot7.wav",
+    "source_url": "https://opengameart.org/content/action-gameshmup-sfx-pack",
+    "license": "CC0-1.0",
+    "sha256": "5fab4b968bdc7c00c6b734f1bc0b62043ec2d892b7ae91b056c36090dd635731",
+    "review_preparation_notes": "Альтернатива варианту A: менее реалистичный, более магический. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.48
+  },
+  "mob_hurt_a": {
+    "review_id": "mob_hurt_a",
+    "source": "rubberduck · creature_hurt_01.ogg",
+    "source_url": "https://opengameart.org/content/80-cc0-rpg-sfx",
+    "license": "CC0-1.0",
+    "sha256": "ae9b72eb8a5c147d61f3c597d7a306fd18fb398c8ca27c74f7b3de12d9240982",
+    "review_preparation_notes": "Редко, не на каждое число урона. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.38
+  },
+  "mob_hurt_b": {
+    "review_id": "mob_hurt_b",
+    "source": "rubberduck · creature_misc_01.ogg",
+    "source_url": "https://opengameart.org/content/80-cc0-rpg-sfx",
+    "license": "CC0-1.0",
+    "sha256": "cf6ef4a7ffa0a9a73ced43a1764037dd0d884bdbfc600de1b3709927b92ff722",
+    "review_preparation_notes": "Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.26
+  },
+  "mob_die": {
+    "review_id": "mob_die",
+    "source": "rubberduck · creature_die_01.ogg",
+    "source_url": "https://opengameart.org/content/80-cc0-rpg-sfx",
+    "license": "CC0-1.0",
+    "sha256": "f41ead9fae39d869db7cc475a849df78430c8c56b515824d86b08c115105c157",
+    "review_preparation_notes": "Вместо бланта при смерти. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.66
+  },
+  "hero_hurt_a": {
+    "review_id": "hero_hurt_a",
+    "source": "Nocturnal_Vanguard / AuraVoice · female_hurt_grunts_groans_1.ogg",
+    "source_url": "https://opengameart.org/content/female-hurt-grunts-groans",
+    "license": "CC0-1.0",
+    "sha256": "6a916338c1d54cad1267773c86d3c1588712dce187bb6a3d084b4145120ccc86",
+    "review_preparation_notes": "Живая запись, отдельный тейк, без синтетической генерации. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.56
+  },
+  "hero_hurt_b": {
+    "review_id": "hero_hurt_b",
+    "source": "Nocturnal_Vanguard / AuraVoice · female_hurt_grunts_groans_1.ogg",
+    "source_url": "https://opengameart.org/content/female-hurt-grunts-groans",
+    "license": "CC0-1.0",
+    "sha256": "80b0f89b59808a477c3844fd627bcd67345804a9d89da87a8be35cac98f759b1",
+    "review_preparation_notes": "Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.45
+  },
+  "hero_effort_a": {
+    "review_id": "hero_effort_a",
+    "source": "Keskaowl · EffortNoise.mp3",
+    "source_url": "https://freesound.org/people/Keskaowl/sounds/507730/",
+    "license": "CC0-1.0; HQ preview",
+    "sha256": "d8df8ba325abd0afed572d42e4fb1d17b255f90cebe184ad2ba8b13eb2e81ec0",
+    "review_preparation_notes": "Тихий усиливающий акцент, не каждая атака. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.31
+  },
+  "hero_effort_b": {
+    "review_id": "hero_effort_b",
+    "source": "egomassive · GruntF.mp3",
+    "source_url": "https://freesound.org/people/egomassive/sounds/536750/",
+    "license": "CC0-1.0; HQ preview",
+    "sha256": "a1b17b525e9ab398a6b5a57ce3f13a123d31e312a95a3325ae6890aad652b187",
+    "review_preparation_notes": "Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.5
+  },
+  "footstep": {
+    "review_id": "footstep",
+    "source": "Kenney · footstep04.ogg",
+    "source_url": "https://kenney.nl/assets/rpg-audio",
+    "license": "CC0-1.0",
+    "sha256": "0ab6ddc5bc3aa72074f4c07da2b4e240c55bd73d3dccf6a9c3cc7a464452ace4",
+    "review_preparation_notes": "Держать фоли значительно тише боя. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.29
+  },
+  "pickup": {
+    "review_id": "pickup",
+    "source": "rubberduck · item_gem_01.ogg",
+    "source_url": "https://opengameart.org/content/80-cc0-rpg-sfx",
+    "license": "CC0-1.0",
+    "sha256": "702e1d60a5b019b937001906f849d823ee3fe14bb357bdc1cdf75f510acf7ca9",
+    "review_preparation_notes": "Не проигрывать каждый из десятков осколков. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.25
+  },
+  "ui_click": {
+    "review_id": "ui_click",
+    "source": "Kenney · click_001.ogg",
+    "source_url": "https://kenney.nl/assets/interface-sounds",
+    "license": "CC0-1.0",
+    "sha256": "1307716c3f8a3b7bf5b0b0f83e81e81420019fd8faf13865c18707bc1bbe9462",
+    "review_preparation_notes": "Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.07
+  },
+  "level": {
+    "review_id": "level",
+    "source": "Kenney · confirmation_004.ogg",
+    "source_url": "https://kenney.nl/assets/interface-sounds",
+    "license": "CC0-1.0",
+    "sha256": "31d006b5c513a6b99221bea2c92f1f5b33f483d4b65e0e7982e8256223df0306",
+    "review_preparation_notes": "Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.49
+  },
+  "heal": {
+    "review_id": "heal",
+    "source": "lentikula · Healing Spell Impact 11.wav",
+    "source_url": "https://lentikula.itch.io/healing-spell-impacts",
+    "license": "CC0-1.0",
+    "sha256": "025798ef42f3b7ada7cd1dc14dbf7c2d1cce37bf82c1fc7ade436fc46e63e9f2",
+    "review_preparation_notes": "Не путать с уроном. Убраны лишний хвост и резкие ВЧ; нормализовано без клиппинга.",
+    "duration_seconds": 0.9
+  },
+  "ambient_wind": {
+    "review_id": "ambient_wind",
+    "source": "Luke.RUSTLTD · wind2.wav",
+    "source_url": "https://opengameart.org/content/wind1",
+    "license": "CC0-1.0",
+    "sha256": "f6002b555726d2ccd70b5a28975ed4b8792f1e74ce606d384fba5de9416408cd",
+    "review_preparation_notes": "Только окружающий звук. Стерео, плавная петля; низкий уровень, не музыка.",
+    "duration_seconds": 24.35
+  },
+  "ambient_crickets": {
+    "review_id": "ambient_crickets",
+    "source": "wolfgang · crickets_1.mp3",
+    "source_url": "https://opengameart.org/content/crickets-ambient-noise-loopable",
+    "license": "CC0-1.0",
+    "sha256": "d5d0d21748c18a36a7a5406282aa4806b5f5b46e2c64850b5d9b8bdafd162b81",
+    "review_preparation_notes": "Только окружающий звук. Стерео, плавная петля; низкий уровень, не музыка.",
+    "duration_seconds": 10.8
+  },
+  "r2_rin_a_take1": {
+    "review_id": "r2_rin_a",
+    "source": "lentikula · Lightning Spell Impact 1.wav + lentikula · Lightning Spell Impact 3.wav + lentikula · Lightning Spell Impact 4.wav",
+    "source_url": "https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx",
+    "license": "CC0-1.0",
+    "sha256": "99f781902941484a9b4fd5d2d3fb707a8e2177fec651c57963ae36355152f519",
+    "notes": "Individual isolated take from approved three-take audition; not the audition sequence.",
+    "review_preparation_notes": "Демо ротации трёх отдельных файлов; убран шумящий хвост, верх смягчён, небольшая разница громкости/скорости. В игре ограничить частоту и не повторять один сэмпл подряд.",
+    "duration_seconds": 1.71
+  },
+  "r2_rin_a_take2": {
+    "review_id": "r2_rin_a",
+    "source": "lentikula · Lightning Spell Impact 1.wav + lentikula · Lightning Spell Impact 3.wav + lentikula · Lightning Spell Impact 4.wav",
+    "source_url": "https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx",
+    "license": "CC0-1.0",
+    "sha256": "98e70108808f497b1cf139ede80ef0016901a9aadb1d724a26e25342ff538dcf",
+    "notes": "Individual isolated take from approved three-take audition; not the audition sequence.",
+    "review_preparation_notes": "Демо ротации трёх отдельных файлов; убран шумящий хвост, верх смягчён, небольшая разница громкости/скорости. В игре ограничить частоту и не повторять один сэмпл подряд.",
+    "duration_seconds": 1.71
+  },
+  "r2_rin_a_take3": {
+    "review_id": "r2_rin_a",
+    "source": "lentikula · Lightning Spell Impact 1.wav + lentikula · Lightning Spell Impact 3.wav + lentikula · Lightning Spell Impact 4.wav",
+    "source_url": "https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx",
+    "license": "CC0-1.0",
+    "sha256": "8e0a154f639a830fb2fc2bbaf7ad88605838003768913051eb09e7f8dde0bd69",
+    "notes": "Individual isolated take from approved three-take audition; not the audition sequence.",
+    "review_preparation_notes": "Демо ротации трёх отдельных файлов; убран шумящий хвост, верх смягчён, небольшая разница громкости/скорости. В игре ограничить частоту и не повторять один сэмпл подряд.",
+    "duration_seconds": 1.71
+  },
+  "r2_rin_b_take1": {
+    "review_id": "r2_rin_b",
+    "source": "lentikula · Lightning Spell Impact 2.wav + lentikula · Lightning Spell Impact 4.wav + lentikula · Lightning Spell Impact 1.wav",
+    "source_url": "https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx",
+    "license": "CC0-1.0",
+    "sha256": "84fb086077f27dbbee479d2eea4a81269a4e0e49ca1a8db82cd02338f9b7caf0",
+    "notes": "Individual isolated take from approved three-take audition; not the audition sequence.",
+    "review_preparation_notes": "Демо ротации трёх отдельных файлов; убран шумящий хвост, верх смягчён, небольшая разница громкости/скорости. В игре ограничить частоту и не повторять один сэмпл подряд.",
+    "duration_seconds": 1.65
+  },
+  "r2_rin_b_take2": {
+    "review_id": "r2_rin_b",
+    "source": "lentikula · Lightning Spell Impact 2.wav + lentikula · Lightning Spell Impact 4.wav + lentikula · Lightning Spell Impact 1.wav",
+    "source_url": "https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx",
+    "license": "CC0-1.0",
+    "sha256": "515d82e3f9a26bdd2441350f8becc888510336beba60de776463107f50773e50",
+    "notes": "Individual isolated take from approved three-take audition; not the audition sequence.",
+    "review_preparation_notes": "Демо ротации трёх отдельных файлов; убран шумящий хвост, верх смягчён, небольшая разница громкости/скорости. В игре ограничить частоту и не повторять один сэмпл подряд.",
+    "duration_seconds": 1.65
+  },
+  "r2_rin_b_take3": {
+    "review_id": "r2_rin_b",
+    "source": "lentikula · Lightning Spell Impact 2.wav + lentikula · Lightning Spell Impact 4.wav + lentikula · Lightning Spell Impact 1.wav",
+    "source_url": "https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx",
+    "license": "CC0-1.0",
+    "sha256": "aa8634b3d51334f832406ada86c16077331e858bc495c376506461782538fb0f",
+    "notes": "Individual isolated take from approved three-take audition; not the audition sequence.",
+    "review_preparation_notes": "Демо ротации трёх отдельных файлов; убран шумящий хвост, верх смягчён, небольшая разница громкости/скорости. В игре ограничить частоту и не повторять один сэмпл подряд.",
+    "duration_seconds": 1.65
+  }
+}

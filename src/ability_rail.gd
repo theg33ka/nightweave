@@ -55,13 +55,13 @@ func info(id:int,p:Dictionary)->Array:
 	if id==-1:
 		var st:=U.build_stats(p,level)
 		var base:=U.signature_base(role,int(p.weapon),0)
-		return [H.ability_name(role),U.signature_description(p,level),"I"]
-	if id==-2:return ["Щит Нэмы","Автоматически блокирует один входящий удар и взрывается. Перезарядка %.2f с."%[5.8/U.signature_frequency(ranks)],"Щ"]
+		return ["Основная атака: "+H.ability_name(role),U.signature_description(p,level),"I"]
+	if id==-2:return ["Доп. способность: Щит Нэмы","Автоматически блокирует один входящий удар и взрывается. Перезарядка %.2f с."%[U.guard_cycle(ranks)],"Щ"]
 	var rank:=U.rnk(ranks,id)
 	if U.is_trait(id):
 		var n:=id-(U.TRAIT_START+2*role)
-		return [U.title(id,role),("Откроется на уровне %d. "%[3,9][clampi(n,0,1)] if rank==0 else "Ранг %d. "%rank)+U.mechanic(id,role,rank,p,level),["II","III"][clampi(n,0,1)]]
-	return [U.readable_name(id,role),"Ранг %d. "%rank+U.mechanic(id,role,rank,p,level),str(id)]
+		return ["Доп. способность: "+U.title(id,role),("Откроется на уровне %d. "%[3,9][clampi(n,0,1)] if rank==0 else "Ранг %d. "%rank)+U.mechanic(id,role,rank,p,level),["II","III"][clampi(n,0,1)]]
+	return [U.combat_category(id)+": "+U.readable_name(id,role),"Ранг %d. "%rank+U.mechanic(id,role,rank,p,level),str(id)]
 
 func refresh(p:Dictionary,lv:int)->void:
 	if p.is_empty():return

@@ -64,9 +64,9 @@ func actual_links()->bool:
 	s.loot(Vector2(170,0),1)
 	s.run_perks(p,.01,3.)
 	check(bool(s.gems.values()[0].get("rush",false)) and has_ring(s,180.),"actual running pulse mobilizes distant loot")
-	p.ranks[12]=3;p.ranks[13]=2
+	p.ranks[0]=3;p.ranks[13]=2
 	var old:=P.strength(s,p);p.ranks[13]=3
-	check(is_equal_approx(P.strength(s,p),old*1.2) and is_equal_approx(P.cooldown(p,3.0),3./1.21),"actual signature link and existing cadence")
+	check(is_equal_approx(P.strength(s,p),old*1.2) and is_equal_approx(P.cooldown(p,3.0),1.68/1.21),"actual signature link and existing cadence")
 	s=empty_arena(4);p=s.players[1];p.ranks[20]=3;p.ranks[21]=3
 	s.spawn(Vector2.ZERO,2,0.);mid=int(s.mobs.keys()[0]);s.mobs[mid].p=Vector2(65,0);s.mobs[mid].hp=100.
 	s.shot_kill_perks(p,Vector2.ZERO,10.)
@@ -75,7 +75,7 @@ func actual_links()->bool:
 	s.hit_player(p,2.,Vector2(50,0),.63)
 	check(is_equal_approx(p.inv,1.15) and p.blink_id==1 and has_spark(s,3),"actual low-health linked phase protection")
 	s=empty_arena(1);p=s.players[1]
-	p.ranks[12]=3;p.ranks[13]=3;s.spawn(Vector2.ZERO,2,0.)
+	p.ranks[0]=3;p.ranks[13]=3;s.spawn(Vector2.ZERO,2,0.)
 	mid=int(s.mobs.keys()[0]);s.mobs[mid].p=Vector2(150,0)
 	P.advance(s,p,1,.5,Vector2.RIGHT,{"auto":true})
 	check(int(p.get("cast_serial",0))>0 and has_spark(s,2),"actual linked signature cast has bounded gold cue")

@@ -25,6 +25,11 @@ const MOB_CONTACT=[17.,14.,26.,34.,17.,23.,31.,11.]
 const MOB_SHOT_RADIUS=[13.,12.,22.,30.,17.,22.,32.,11.]
 const MOB_XP=[1,1,3,12,2,3,5,1]
 const MOB_LIMIT:=116
+const HOMING_INITIAL_DELAY:=.16
+const HOMING_STRAIGHT_DISTANCE:=40.
+const HOMING_TURN_SPEED:=TAU*1.35
+const SHOT_LAUNCH_LIFE:=.50
+const SHOT_LAUNCH_LIMIT:=24
 
 var t := 0.0
 var kills := 0
@@ -37,6 +42,7 @@ var earned := 0
 var players := {}
 var mobs := {}
 var shots := {}
+var shot_launches:Array=[]
 var gems := {}
 var sparks:Array = []
 var hazards:Array = []
@@ -476,12 +482,42 @@ func live_near(pos:Vector2) -> Dictionary:
 func shot(pos:Vector2,dir:Vector2,k:int,power:float,source:int=0,skin:int=-1,reach:float=0.,speed_override:float=0.) -> int:
 	if shots.size()>=142:return -1
 	var speed:=speed_override if speed_override>0. else float(Weapons.VELOCITY[k])
-	var v:Vector2=dir*speed
+	var launch:=dir.normalized() if not dir.is_zero_approx() else Vector2.RIGHT
+	var spawn_at:=pos+launch*11.
+	var owner:Dictionary=players.get(source,{})
+	# A player-owned muzzle uses the *body's* visible forward sector, not
+	# auto-target aim. Remote mirror/partner emitters retain their own origin.
+	if not owner.is_empty() and pos.distance_squared_to(Vector2(owner.p))<4.:
+		launch=Motion.launch_direction(owner,launch)
+		spawn_at=pos+Motion.visible_forward(owner)*Motion.PROJECTILE_MUZZLE_OFFSET
 	var life:=reach/speed if reach>0. else float(Weapons.LIFE[k])
 	var sid:=guid()
-	shots[sid]={"p":pos+dir*11.,"v":v,"k":k,"skin":skin,"power":power,"life":life,"pierce":2 if k==3 else 0,"hit":[],"owner":source,"home":0.02}
+	# Retain a short, real visual muzzle record for delayed snapshots.
+	var trace:Dictionary={"id":sid,"p":spawn_at,"dir":launch,"span":0.,"meta":k+4*(skin+1),"born":t}
+	shot_launches.append(trace)
+	if shot_launches.size()>SHOT_LAUNCH_LIMIT:shot_launches.pop_front()
+	shots[sid]={"p":spawn_at,"v":launch*speed,"k":k,"skin":skin,"power":power,"life":life,"pierce":2 if k==3 else 0,"hit":[],"owner":source,"home":HOMING_INITIAL_DELAY,"home_scan":0.,"home_target":-1,"travelled":0.,"launch_trace":trace}
 	sound_cues[0]+=1
 	return sid
+
+func steer_projectile(s:Dictionary,dt:float)->void:
+	# Straight/explosive/piercing kinds are not converted to homing. Existing
+	# homing projectiles fly a readable muzzle segment before their first turn.
+	if int(s.k)!=1:return
+	s.home=maxf(0.,float(s.get("home",HOMING_INITIAL_DELAY))-dt)
+	if float(s.home)>0. or float(s.get("travelled",0.))<HOMING_STRAIGHT_DISTANCE:return
+	s.home_scan=float(s.get("home_scan",0.))-dt
+	var target:=int(s.get("home_target",-1))
+	if float(s.home_scan)<=0. or (target>=0 and not mobs.has(target)):
+		target=Powers.nearest_id(self,Vector2(s.p),10000.)
+		s.home_target=target;s.home_scan=.10
+	if target<0 or not mobs.has(target):return
+	var delta:=Vector2(mobs[target].p)-Vector2(s.p)
+	if delta.length_squared()<.01:return
+	var v:=Vector2(s.v)
+	if v.length_squared()<.01:return
+	# Angular speed is bounded per frame; a rear target never flips a shot.
+	s.v=Vector2.from_angle(rotate_toward(v.angle(),delta.angle(),HOMING_TURN_SPEED*maxf(0.,dt)))*v.length()
 	
 func loot(pos:Vector2,value:int) -> void:
 	if gems.size()>=90:
@@ -492,7 +528,7 @@ func loot(pos:Vector2,value:int) -> void:
 	else:
 		gems[guid()]={"p":pos,"v":value}
 
-func damage(mid:int,amount:float,push:Vector2,critical:bool=false) -> void:
+func damage(mid:int,amount:float,push:Vector2,critical:bool=false,source:int=-1) -> void:
 	if not mobs.has(mid):return
 	var m=mobs[mid]
 	m.hp-=amount
@@ -500,7 +536,7 @@ func damage(mid:int,amount:float,push:Vector2,critical:bool=false) -> void:
 		damage_serial+=1
 		# Bound traffic under dense late-game area damage; a retained event
 		# lives through ordinary snapshot loss, and deaths retain their position.
-		damage_events.append({"id":damage_serial,"p":Vector2(m.p),"amount":amount,"crit":critical,"born":t})
+		damage_events.append({"id":damage_serial,"p":Vector2(m.p),"amount":amount,"crit":critical,"born":t,"kind":int(m.k),"source":source,"dead":float(m.hp)<=0.})
 		if damage_events.size()>96:damage_events.pop_front()
 	# The heavy guardian yields a little less to knockback. No hidden armor
 	# or immunity; every damage event still subtracts its full amount.
@@ -537,7 +573,7 @@ func primary_hit(id:int,mid:int,power:float,push:Vector2,critical:bool=false)->v
 	var m:Dictionary=mobs[mid]
 	var at:Vector2=m.p
 	var p:Dictionary=players[id]
-	damage(mid,power,push,critical)
+	damage(mid,power,push,critical,int(p.role))
 	Powers.on_hit(self,p,{},m,mid)
 	Traits.hit(self,p,at)
 	if not mobs.has(mid):shot_kill_perks(p,at,power)
@@ -551,7 +587,7 @@ func primary_hit(id:int,mid:int,power:float,push:Vector2,critical:bool=false)->v
 
 func hit_player(p:Dictionary,amount:float,source:Vector2,inv_time:float)->void:
 	if Traits.intercept(self,p):return
-	p.hp=maxf(0.,p.hp-amount)
+	p.hp=maxf(0.,p.hp-amount*(1.-Upgrades.damage_reduction(p.ranks)))
 	p.inv=inv_time
 	p.hit_age=0.
 	sound_cues[2]+=1
@@ -595,7 +631,7 @@ func run_perks(p:Dictionary,dt:float,moved:float)->void:
 				if seen.has(mid):continue
 				if Vector2(mobs[mid].p).distance_squared_to(at)<pow(Upgrades.radius(p,22.),2.):
 					seen[mid]=true
-					damage(mid,base_power*(.32+.08*rank[18]),Vector2.ZERO)
+					damage(mid,base_power*(.32+.08*rank[18]),Vector2.ZERO,false,8)
 					if Upgrades.linked(rank,1) and p.orbit_heal_cd<=0.:
 						var old_hp:=float(p.hp)
 						p.hp=minf(p.maxhp,p.hp+.65);p.orbit_heal_cd=.85
@@ -671,15 +707,21 @@ func update_player(id:int,dt:float) -> void:
 	var near:Dictionary=nearest(p.p) if input.auto else {}
 	if not near.is_empty():aim=(Vector2(near.p)-Vector2(p.p)).normalized()
 	if aim.length_squared()<.01:aim=p.f
-	p.f=Motion.direction(Vector2(p.f),aim,dt)
-	if not bool(input.auto):aim=p.f
+	# Target aim remains independent of body facing, particularly for
+	# aura/trap placement and manual targeting while running.
+	if p.moving:p.f=Vector2(p.move_dir)
+	elif Motion.directional_role(int(p.role)) and (firing or (int(p.role)==7 and p.hero.has("star_pending"))):
+		var face_goal:=Vector2(p.hero.star_pending.dir) if int(p.role)==7 and p.hero.has("star_pending") else aim
+		p.f=Motion.direction(Vector2(p.f),face_goal,dt)
 	var cast_before:=int(p.get("cast_serial",0))
 	Powers.advance(self,p,id,dt,aim,input)
 	p.reloading=Powers.remaining(p);p.clip=0 if p.reloading>0.01 else 1
 	var power:=Upgrades.primary_power(lv,rank)
 	var pace:=Upgrades.cadence(rank)
 	if int(p.get("cast_serial",0))!=cast_before:
-		p.cast_dir=aim
+		# Directed signatures record their actual axis inside hero_power.
+		# Do not overwrite that with generic nearest-target aim.
+		if not Motion.directional_role(int(p.role)):p.cast_dir=Motion.visible_forward(p)
 		p.fired+=1;sound_cues[0]+=1
 		if int(p.role)==7 and rank[9]>0 and int(p.fired)%4==0:
 			var sid:=shot(p.p,aim,3,power*(1.35+.095*rank[9]),id,int(p.role))
@@ -706,6 +748,7 @@ func update_player(id:int,dt:float) -> void:
 func step(dt:float) -> void:
 	if players.is_empty() or defeated:return
 	t+=dt
+	while not shot_launches.is_empty() and t-float(shot_launches[0].born)>SHOT_LAUNCH_LIFE:shot_launches.pop_front()
 	if first_wave:
 		first_wave=false
 		for i in range(7):spawn(players.values()[0].p,1 if i%4==0 else 0)
@@ -777,16 +820,14 @@ func step(dt:float) -> void:
 		if s.life<=0:
 			shots.erase(sid)
 			continue
-		if kind==1:
-			s.home-=dt
-			if s.home<=0:
-				s.home=.10
-				var closest=nearest(s.p)
-				if not closest.is_empty():
-					var intended:Vector2=(closest.p-s.p).normalized()*260.
-					s.v=Vector2(s.v).slerp(intended,.58)
+		steer_projectile(s,dt)
 		var last:Vector2=s.p
 		s.p+=Vector2(s.v)*dt
+		var distance:=last.distance_to(Vector2(s.p))
+		if kind==1:s.travelled=float(s.get("travelled",0.))+distance
+		if s.has("launch_trace") and float(s.launch_trace.span)<HOMING_STRAIGHT_DISTANCE:
+			# Actual initial travelled segment: never extrapolate a path.
+			s.launch_trace.span=minf(HOMING_STRAIGHT_DISTANCE,float(s.launch_trace.span)+distance)
 		var cell:=Vector2i((Vector2(s.p)/76.).floor())
 		var candidates:Array=[]
 		for cy in range(-1,2):
@@ -801,7 +842,7 @@ func step(dt:float) -> void:
 			if dist>rr*rr:continue
 			var shooter=players.get(s.owner,{})
 			var critical:bool=not shooter.is_empty() and int(shooter.ranks[19])>0 and rng.randf()<minf(.35,.07*int(shooter.ranks[19]))
-			damage(mid,float(s.power)*(1.7 if critical else 1.),Vector2(s.v).normalized()*48.,critical)
+			damage(mid,float(s.power)*(1.7 if critical else 1.),Vector2(s.v).normalized()*48.,critical,7 if not shooter.is_empty() and int(shooter.role)==7 else -1)
 			if not shooter.is_empty():
 				Powers.on_hit(self,shooter,s,m,mid)
 				Traits.hit(self,shooter,Vector2(m.p))
@@ -876,7 +917,7 @@ func _attached_fx(p:Dictionary,id:int)->Dictionary:
 	if int(p.role)==3:
 		var crests:Array=[]
 		for w in h.get("waves",[]):
-			crests.append({"p":Vector2(w.p),"dir":Vector2(w.get("dir",Vector2.RIGHT)),"slot":int(w.get("slot",0)),"born":float(w.get("born",0.)),"width":Kits.radius(int(p.role),int(p.weapon))-24.+3.*Powers.rank(p,15)})
+			crests.append({"p":Vector2(w.p),"dir":Vector2(w.get("dir",Vector2.RIGHT)),"slot":int(w.get("slot",0)),"leg":int(w.get("leg",0)),"born":float(w.get("born",0.)),"width":Kits.radius(int(p.role),int(p.weapon))-24.+3.*Powers.rank(p,15)})
 		result["tide"]=crests
 	if int(p.role)==2 and float(h.get("left",0.))>0.:
 		result["gravity"]={"centers":h.wells.duplicate(),"phase":float(h.phase),"left":float(h.left),"radius":Upgrades.radius(p,Kits.radius(int(p.role),int(p.weapon))+5.*Powers.rank(p,14)),"duration":float(h.get("duration",2.))}
@@ -884,9 +925,9 @@ func _attached_fx(p:Dictionary,id:int)->Dictionary:
 		result["aura"]={"radius":Upgrades.radius(p,Kits.radius(4,int(p.weapon))),"outer":Powers.form(p,1)}
 	if int(p.role)==7 and h.has("star_pending"):
 		var pending:Dictionary=h.star_pending
-		var d:=Vector2(pending.dir)
-		if mobs.has(int(pending.get("target",-1))):d=Powers.dir_of(p.p,mobs[int(pending.target)].p,d)
-		result["star"]={"dir":d,"left":float(pending.left),"reach":Kits.reach(7,int(p.weapon))+25.*Powers.rank(p,14)}
+		# Preview and release share one committed ground axis. The charged
+		# focus is a separate visible source, never a retargeted rifle muzzle.
+		result["star"]={"dir":Vector2(pending.dir),"left":float(pending.left),"reach":Kits.reach(7,int(p.weapon))+25.*Powers.rank(p,14),"focus_offset":Motion.BEAM_FOCUS_OFFSET}
 	if int(p.role)==0:
 		var wards:Array=[]
 		if h.get("ward",false):wards.append({"anchor":id,"c":p.p,"radius":39. if p.ranks[26]>0 else 21.})
@@ -908,7 +949,7 @@ func ability_timers(p:Dictionary)->Dictionary:
 	var base:=Upgrades.signature_cycle(role,arm,int(p.form_mask),r)
 	var result:Dictionary={-1:[Powers.remaining(p),base,""]}
 	if role==7 and h.has("star_pending"):result[-1]=[float(h.star_pending.left),Kits.duration(role,arm),"заряд"]
-	if role==0:result[-2]=[0. if h.get("ward",false) else maxf(0.,float(h.get("guard_cd",0.))),5.8/Upgrades.signature_frequency(r),""]
+	if role==0:result[-2]=[0. if h.get("ward",false) else maxf(0.,float(h.get("guard_cd",0.))),Upgrades.guard_cycle(r),""]
 	var a:=Upgrades.TRAIT_START+role*2
 	var value:=maxf(0.,float(c.get("cd",0.)))
 	var duration:=float([5.8,3.7-.28*r[a],4.2-.25*r[a],1.,2.8,1.,3.7-.25*r[a],4.6-.28*r[a]][role])
@@ -974,11 +1015,11 @@ func frame() -> Dictionary:
 	var visible:Dictionary={}
 	for id in players:
 		var p=players[id]
-		visible[id]={"p":p.p,"f":p.f,"cast_dir":p.get("cast_dir",p.f),"role":p.role,"hp":p.hp,"maxhp":p.maxhp,"inv":p.inv,"down":p.down,"ranks":p.ranks.duplicate(),"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"pending":p.pending,"migration_credits":p.migration_credits,"autoup":p.autoup,"weapon":p.weapon,"fired":int(p.fired),"cast_serial":int(p.get("cast_serial",0)),"clip":p.clip,"reloading":p.reloading,"form":p.form,"form_mask":p.form_mask,"form_recent":p.form_recent,"evolve":p.evolve.duplicate(),"form_age":p.form_age,"moving":p.moving,"blink_id":p.blink_id,"move_dir":p.move_dir,"travel_v":p.get("travel_v",Vector2.ZERO),"action_age":p.action_age,"hit_age":p.hit_age,"hero_fx":p.hero.get("view",[]),"attached_fx":_attached_fx(p,int(id)),"abilities":ability_timers(p)}
-	return {"defeated":defeated,"upgrade_waiting":selection_pending(),"selection_pending":selection_pending(),"hero_fx":hero_fx.duplicate(true),"damage_events":damage_events.duplicate(true),"hazards":hs,"lobbers":lobbers,"elite_kills":elite_kills,"t":t,"tick":net_tick,"players":visible,"mobs":ms,"shots":ss,"gems":gs,"fx":fs,"lv":lv,"xp":xp,"threshold":threshold(),"kills":kills,"season":season(),"cues":sound_cues.duplicate()}
+		visible[id]={"p":p.p,"f":p.f,"cast_dir":p.get("cast_dir",p.f),"role":p.role,"hp":p.hp,"maxhp":p.maxhp,"inv":p.inv,"down":p.down,"ranks":p.ranks.duplicate(),"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"pending":p.pending,"migration_credits":p.migration_credits,"autoup":p.autoup,"weapon":p.weapon,"fired":int(p.fired),"cast_serial":int(p.get("cast_serial",0)),"guard_serial":int(p.get("guard_serial",0)),"clip":p.clip,"reloading":p.reloading,"form":p.form,"form_mask":p.form_mask,"form_recent":p.form_recent,"evolve":p.evolve.duplicate(),"form_age":p.form_age,"moving":p.moving,"blink_id":p.blink_id,"move_dir":p.move_dir,"travel_v":p.get("travel_v",Vector2.ZERO),"action_age":p.action_age,"hit_age":p.hit_age,"hero_fx":p.hero.get("view",[]),"attached_fx":_attached_fx(p,int(id)),"abilities":ability_timers(p)}
+	return {"defeated":defeated,"upgrade_waiting":selection_pending(),"selection_pending":selection_pending(),"hero_fx":hero_fx.duplicate(true),"shot_launches":shot_launches.duplicate(true),"damage_events":damage_events.duplicate(true),"hazards":hs,"lobbers":lobbers,"elite_kills":elite_kills,"t":t,"tick":net_tick,"players":visible,"mobs":ms,"shots":ss,"gems":gs,"fx":fs,"lv":lv,"xp":xp,"threshold":threshold(),"kills":kills,"season":season(),"cues":sound_cues.duplicate()}
 
 func export_one(p:Dictionary)->Dictionary:
-	return {"ranks":p.ranks.duplicate(),"hp":p.hp,"maxhp":p.maxhp,"down":p.down,"role":p.role,"autoup":p.autoup,"pending":p.pending,"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"upgrade_version":3,"migration_credits":p.migration_credits,"retired_ranks":p.retired_ranks.duplicate(true),"kit_version":1,"pos":p.p,"weapon":p.weapon,"form":p.form,"form_mask":p.form_mask}
+	return {"ranks":p.ranks.duplicate(),"hp":p.hp,"maxhp":p.maxhp,"down":p.down,"role":p.role,"autoup":p.autoup,"pending":p.pending,"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"upgrade_version":Upgrades.UPGRADE_VERSION,"migration_credits":p.migration_credits,"retired_ranks":p.retired_ranks.duplicate(true),"kit_version":1,"pos":p.p,"weapon":p.weapon,"form":p.form,"form_mask":p.form_mask}
 
 func restore_one(id:int,data:Dictionary)->void:
 	var p=players[id]
@@ -998,6 +1039,17 @@ func restore_one(id:int,data:Dictionary)->void:
 	p.ranks=p.ranks.duplicate()
 	while p.ranks.size()<Upgrades.COUNT:p.ranks.append(0)
 	var refund:=0
+	if int(data.get("upgrade_version",0))<Upgrades.UPGRADE_VERSION:
+		if int(p.role)==0:
+			var old_radius:=Upgrades.rnk(p.ranks,14)
+			if old_radius>0:
+				p.retired_ranks[14]=int(p.retired_ranks.get(14,0))+old_radius;refund+=old_radius
+			# Shield frequency previously rode on the main-attack card. Its
+			# newly separate, visible rank preserves that earned cooldown.
+			p.ranks[14]=Upgrades.rnk(p.ranks,13)
+		var retired:=Upgrades.migrate_attack_ranks(p.ranks,int(p.role),lv)
+		for card in retired:p.retired_ranks[card]=int(p.retired_ranks.get(card,0))+int(retired[card])
+		if p.cards.has(12) or (int(p.role)==0 and p.cards.has(14)) or (int(p.role)==4 and (p.cards.has(14) or p.cards.has(15))):p.cards=[];p.card_rarity=[]
 	for card in Upgrades.COUNT:
 		if (not Upgrades.allowed_for(card,int(p.role)) or card==Upgrades.TRANSFORM) and int(p.ranks[card])>0:
 			var retired:=int(p.ranks[card]);refund+=retired

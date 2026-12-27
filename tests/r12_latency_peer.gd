@@ -20,7 +20,7 @@ func test()->void:
 			if role=="host":
 				if not ready:g._action("lobby_ready",true);ready=true
 				if not nudged and g._waiting_for_peer(1):g._send_waiting_nudge();nudged=true
-			elif not ready and int(g.sfx.heard.get("ui_hover",0))>0:
+			elif not ready and int(g.sfx.heard.get("partner_nudge",0))>0:
 				print("NUDGE received over actual relay")
 				g._action("lobby_ready",true);ready=true
 		await process_frame

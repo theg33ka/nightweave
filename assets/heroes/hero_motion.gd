@@ -1,4 +1,5 @@
 extends RefCounted
+const MotionModel=preload("res://src/motion_model.gd")
 ## Pixel atlas reader. Foot contact (48,89); no transforms or timelines own physics.
 const CELL := Vector2(96,96)
 const FOOT := Vector2(48,89)
@@ -14,7 +15,7 @@ static var _attacks:Dictionary={}
 static var _diagonal_runs:Dictionary={}
 const TURN_BEAT:=.050
 static func attack_row(aim:Vector2)->int:
-	return posmod(roundi((aim.angle()+PI*.5)/(PI*.25)),8) if not aim.is_zero_approx() else 2
+	return MotionModel.facing_sector(aim)
 
 # Renderer-only turn state. Keep physics/input and travel-driven gait unchanged.
 # A 90° turn passes through its diagonal, 180° through three sectors.
@@ -38,7 +39,42 @@ static func cast_sector(data:Dictionary)->int:
 	return attack_row(Vector2(data.get("cast_dir",data.get("f",Vector2.RIGHT))))
 
 static func sector_vector(sector:int)->Vector2:
-	return Vector2.from_angle(-PI*.5+PI*.25*posmod(sector,8))
+	return MotionModel.sector_vector(sector)
+
+# Operates on a renderer-only copy. Running owns body/feet: never substitute
+# an aim-facing whole-body attack frame or queue a moving cast for later replay.
+# Standing directed attacks turn toward their committed axis; auras/traps and
+# broad pulses can animate in the held body sector without chasing a target.
+static func prepare_pose(data:Dictionary,turn:Dictionary,stamp:float)->int:
+	if turn.has("stamp") and stamp<float(turn.stamp):turn.clear()
+	var moving:=bool(data.get("moving",false))
+	var role:=int(data.get("role",-1))
+	var directed:=MotionModel.directional_role(role)
+	var facing:=Vector2(data.get("f",Vector2.RIGHT))
+	var desired:=attack_row(Vector2(data.get("move_dir",facing))) if moving else attack_row(facing)
+	if not moving and not directed and turn.has("row"):desired=int(turn.row)
+	if not turn.has("row"):turn_step(turn,desired,stamp)
+	var age:=float(data.get("action_age",999.))
+	var actual_cast:=age>=0. and age<.4
+	var serial:=int(data.get("cast_serial",0))
+	if moving:
+		if actual_cast:turn.blocked_serial=serial
+		turn.erase("cast_row")
+	elif actual_cast and int(turn.get("blocked_serial",-1))!=serial:
+		if int(turn.get("cast_serial",-1))!=serial or not turn.has("cast_row"):
+			turn.cast_serial=serial
+			turn.cast_row=cast_sector(data) if directed else int(turn.row)
+		desired=int(turn.cast_row)
+	else:
+		turn.erase("cast_row")
+	var rendered:=turn_step(turn,desired,stamp)
+	data.render_sector=rendered
+	var show_cast:=actual_cast and not moving and int(turn.get("blocked_serial",-1))!=serial and turn.has("cast_row") and rendered==int(turn.cast_row)
+	# Keep the real event timeline and direction unchanged. A late visual turn
+	# never restarts a completed cast; actual effects already happen on time.
+	if show_cast:data.render_cast_sector=rendered
+	else:data.action_age=999.
+	return rendered
 
 static func movement_region(data:Dictionary,world_time:float)->Vector2i:
 	var sector:=posmod(int(data.get("render_sector",attack_row(Vector2(data.get("move_dir",Vector2.RIGHT))))),8)
@@ -104,7 +140,7 @@ static func draw(canv:Node2D, hero_index:int, foot:Vector2, sx:float, data:Dicti
 		if ResourceLoader.exists(path8):_attacks[hero_index]=load(path8) as Texture2D
 	if f.y==2 and _attacks.has(hero_index):
 		tex=_attacks[hero_index] as Texture2D
-		f=Vector2i(clampi(f.x/2,0,3),cast_sector(data))
+		f=Vector2i(clampi(f.x/2,0,3),posmod(int(data.get("render_cast_sector",cast_sector(data))),8))
 		sx=1.
 	elif clip=="cast_walk":
 		if not _hybrids.has(hero_index):

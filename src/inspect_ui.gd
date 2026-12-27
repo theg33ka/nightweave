@@ -13,7 +13,7 @@ const COMMON:=Color("#a8e8d0")
 const PERSONAL:=Color("#75d9fb")
 const EVOLUTION:=Color("#e4b5ff")
 const GOLD:=Color("#ffd78a")
-const RADIUS_NAMES:={"pickup":"Сбор","primary":"Основной удар","primary_secondary":"Второй круг","signature":"Личная зона","signature_secondary":"Вторая личная зона","pulse":"Импульс","orb_burst":"Взрыв сферы","chain":"Цепной разряд","kill_burst":"Волна за убийство","movement_pulse":"Импульс на бегу","mine":"Взрыв мины","orbit_path":"Орбита клинков","orbit_hit":"Удар клинка","movement_link_pickup":"Притяжение осколков"}
+const RADIUS_NAMES:={"pickup":"Сбор","primary":"Основной удар","primary_secondary":"Второй круг","signature":"Зона основной атаки","signature_secondary":"Вторая зона атаки","pulse":"Импульс","orb_burst":"Взрыв сферы","chain":"Цепной разряд","kill_burst":"Волна за убийство","movement_pulse":"Импульс на бегу","mine":"Взрыв мины","orbit_path":"Орбита клинков","orbit_hit":"Удар клинка","movement_link_pickup":"Притяжение осколков"}
 var host
 var held:=false
 var opened:=false
@@ -79,7 +79,7 @@ func _active_link_text(p:Dictionary,card:int)->String:
 	var names:=PackedStringArray()
 	for link in U.synergies(p):
 		if bool(link.get("active",false)) and (card in [int(link.get("a",-1)),int(link.get("b",-1))]):
-			names.append("Связка: "+str(link.get("name",""))+" · "+str(link.get("effect","")))
+			names.append("Созвучие: "+str(link.get("name",""))+" · "+str(link.get("effect","")))
 	return "\n".join(names)
 func _radii_text(stats:Dictionary)->String:
 	var values:Dictionary=stats.get("radii",{})
@@ -96,11 +96,11 @@ func _entries(p:Dictionary,level:int)->Array:
 	var result:Array=[]
 	var details:=PackedStringArray()
 	for d in stats.get("signature_details",[]):details.append(str(d))
-	result.append({"kind":"signature","card":14,"form":-1,"role":role,"kit":int(p.get("weapon",0)),"class":"ЛИЧНОЕ","rank":"Б","name":str(stats.get("ability_name",H.ability_name(role))),"total":"Сила %.1f  ·  интервал %.2f с\n%s"%[float(stats.signature_strength),float(stats.signature_cd),"  ·  ".join(details)],"effect":str(stats.get("ability_description",H.ability_description(role))),"extra":"","color":PERSONAL})
+	result.append({"kind":"signature","card":14,"form":-1,"role":role,"kit":int(p.get("weapon",0)),"class":"ЛИЧНОЕ","category":"Основная атака","rank":"Б","name":str(stats.get("ability_name",H.ability_name(role))),"total":"Урон %.1f  ·  интервал %.2f с\n%s"%[float(stats.attack_damage),float(stats.attack_interval),"  ·  ".join(details)],"effect":str(stats.get("ability_description",H.ability_description(role))),"extra":"","color":PERSONAL})
 	for n in 3:
 		if (int(p.get("form_mask",0))&(1<<n))!=0:
 			var form:Dictionary=H.HEROES[role].forms[n]
-			result.append({"kind":"form","card":U.TRANSFORM,"form":n,"role":role,"class":"КЛАССОВОЕ","rank":"1","name":str(form.name),"total":"Форма активна · до конца забега","effect":str(form.description),"extra":"","color":EVOLUTION})
+			result.append({"kind":"form","card":U.TRANSFORM,"form":n,"role":role,"class":"КЛАССОВОЕ","category":"Форма","rank":"1","name":str(form.name),"total":"Форма активна · до конца забега","effect":str(form.description),"extra":"","color":EVOLUTION})
 	var ranks:Array=p.get("ranks",[])
 	# Group class-defining effects before personal tuning and then common passives.
 	var ordered:Array=[]
@@ -112,7 +112,7 @@ func _entries(p:Dictionary,level:int)->Array:
 		var rank:=int(ranks[i]);var view:Dictionary=U.current_effect(int(i),role,rank,p,level)
 		var class_tag:=_class_for(int(i),role)
 		var active:=_active_link_text(p,int(i))
-		result.append({"kind":"perk","card":int(i),"form":-1,"role":role,"class":class_tag,"rank":str(rank),"name":str(view.get("name",U.title(i,role))),"total":str(view.get("total",view.get("summary",""))),"effect":str(view.get("effect",U.description(i,role))),"extra":active,"color":_class_color(class_tag)})
+		result.append({"kind":"perk","card":int(i),"form":-1,"role":role,"class":class_tag,"category":U.combat_category(i),"rank":str(rank),"name":str(view.get("name",U.title(i,role))),"total":str(view.get("total",view.get("summary",""))),"effect":str(view.get("effect",U.description(i,role))),"extra":active,"color":_class_color(class_tag)})
 	return result
 
 func refresh(frame:Dictionary,local:int)->void:
@@ -224,7 +224,7 @@ func _hover(b:Control,e:Dictionary,ctx:String)->void:
 	var serial:=tip_serial
 	var col:Color=e.get("color",COMMON)
 	tip.add_theme_stylebox_override("panel",host.glass(Color("#101a2efa"),col,15,8))
-	tip_meta.text="ИНВЕНТАРЬ · ПОЛНЫЙ СПИСОК" if str(e.get("kind",""))=="overflow" else str(e.get("class","ОБЩЕЕ"))+"  ·  "+("Базовый навык" if str(e.get("rank",""))=="Б" else "Ранг "+str(e.get("rank","")))
+	tip_meta.text="ИНВЕНТАРЬ · ПОЛНЫЙ СПИСОК" if str(e.get("kind",""))=="overflow" else str(e.get("category",e.get("class","ОБЩЕЕ")))+"  ·  "+("Базовая атака" if str(e.get("rank",""))=="Б" else "Ранг "+str(e.get("rank","")))
 	tip_meta.add_theme_color_override("font_color",col)
 	tip_title.text=str(e.get("name",""))
 	tip_total.text=str(e.get("total",""));tip_total.visible=not tip_total.text.is_empty()
@@ -342,7 +342,7 @@ func _make_pane(id:int,p:Dictionary,level:int,rect:Rect2)->Dictionary:
 		var one_line:=str(e.total).replace("\r", "").replace("\n", " · ")
 		var total:Label=host.txt(row,one_line,52,28,w-173,22,13,DIM)
 		total.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-		var class_text:Label=host.txt(row,str(e["class"]),w-115,3,77,22,11,e.color);host.center(class_text)
+		var class_text:Label=host.txt(row,U.category_short(-1 if e.kind=="signature" else int(e.card)),w-115,3,77,22,9,e.color);host.center(class_text)
 		var rank:Label=host.txt(row,("БАЗА" if str(e.rank)=="Б" else "РАНГ "+str(e.rank)),w-115,27,77,23,13,e.color);host.center(rank)
 		inv_rows.append(row);inv_entries.append(e)
 	return {"id":id,"root":root_panel,"hp":hp,"hp_text":hp_label,"fields":fields,"scroll":scroll}
@@ -354,12 +354,12 @@ func _update_stats(pane:Dictionary,p:Dictionary,level:int)->void:
 	var entries:Array=[
 		"%.1f %s  (%+.0f%%*)"%[float(st.attack_damage),str(st.get("attack_damage_label","за удар")),float(st.get("damage_bonus_pct",0.))],
 		"Удар %.1f  (%+.0f%%*)"%[float(st.get("attack_nominal_total",st.attack_damage)),float(st.get("damage_total_bonus_pct",st.get("damage_bonus_pct",0.)))],
-		"Цикл способности %.2f с"%float(st.attack_interval),
+		"Интервал основной атаки %.2f с"%float(st.attack_interval),
 		"Скорость %.0f  (%+.0f%%*)"%[float(st.speed),float(st.get("speed_bonus_pct",0.))],
 		"Сбор %.0f  ·  Дальность %.0f%s"%[float(st.magnet),float(st.reach),(" / %.0f"%float(st.effect_reach)) if absf(float(st.get("effect_reach",st.reach))-float(st.reach))>.01 else ""],
-		"Крит %.0f%%  ·  Цикл %.2f с"%[float(st.crit)*100.,float(st.reload)],
-		"Сила способности %.1f  (%+.0f%%*)"%[float(st.signature_strength),float(st.get("signature_bonus_pct",0.))],
-		"Способность: раз в %.2f с"%float(st.signature_cd),
+		"Крит %.0f%%  ·  ×%.1f"%[float(st.crit)*100.,float(st.crit_multiplier)],
+		"Снижение получаемого урона %.1f%%"%(100.*float(st.damage_reduction)),
+		"Темп модификаций ×%.2f"%U.cadence(p.ranks),
 		"Здоровье +%.2f/с  ·  Ниже 35%%: урон +%.0f%%"%[float(st.regen),conditional],
 		"Радиусы указаны под характеристиками"
 	]

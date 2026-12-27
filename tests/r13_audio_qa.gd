@@ -26,13 +26,13 @@ func test()->void:
 		var count:int=Sound.REAL_SAMPLES[cue].size()
 		check(int(audio.real_loaded.get(cue,0))==count,"authored sample override "+cue)
 		for index in count:
-			var source:=load("res://assets/audio/%s.wav"%Sound.REAL_SAMPLES[cue][index]) as AudioStreamWAV
+			var source:=load("res://assets/audio/reviewed/%s.wav"%Sound.REAL_SAMPLES[cue][index]) as AudioStreamWAV
 			check(source!=null and audio.bank[cue][index].data==source.data,"actual WAV bytes selected "+cue)
 	for key in Sound.BACKGROUND_FILES:
 		check(audio.background.has(key),"background "+key)
 		if audio.background.has(key):
 			var stream:AudioStreamWAV=audio.background[key].stream
-			check(stream.loop_mode==AudioStreamWAV.LOOP_FORWARD and stream.loop_end>stream.mix_rate*15,"long loop "+key)
+			check(stream.loop_mode==AudioStreamWAV.LOOP_FORWARD and stream.loop_end>stream.mix_rate*8,"long loop "+key)
 	var mix:=AudioServer.get_bus_index(Sound.MIXBUS)
 	check(mix>0 and AudioServer.get_bus_send(mix)==&"Master","isolated game master")
 	for name in [Sound.CENTER,Sound.VOICE_CENTER,Sound.AMBIENCE_BUS,Sound.MUSIC_BUS]:
@@ -51,12 +51,12 @@ func test()->void:
 	var sim:=S.new();sim.add_player(1,1,0);sim.add_player(2,7,1);sim.t=650.
 	var p:Dictionary=sim.players[1]
 	audio.set_levels(Sound.DEFAULT_LEVELS);audio.fresh(W.unpack(W.pack(sim.frame(),1)))
-	check(audio.background.calm.playing and not audio.background.combat.playing,"calm track alone at run start")
+	check(audio.background.wind.playing and audio.background.crickets.playing and audio.background.size()==2,"only approved wind and crickets at run start")
 	var cap:=AudioEffectCapture.new();cap.buffer_length=1.5
 	AudioServer.add_bus_effect(0,cap)
 	var music_only:=Sound.DEFAULT_LEVELS.duplicate();music_only.ambience=0.;music_only.sfx=0.;music_only.voices=0.
 	var music=await mix_check(audio,cap,music_only,.7)
-	check(music.frames>1000 and music.rms>.006 and music.peak<.5,"actual calm music at default audible level")
+	check(music.frames>1000 and music.rms<.0005,"no unapproved music loaded even at full music level")
 	var ambient_only:=Sound.DEFAULT_LEVELS.duplicate();ambient_only.music=0.;ambient_only.sfx=0.;ambient_only.voices=0.
 	var ambience=await mix_check(audio,cap,ambient_only,.7)
 	check(ambience.frames>1000 and ambience.rms>.003 and ambience.peak<.5,"actual ambient bed at default audible level")
@@ -71,15 +71,15 @@ func test()->void:
 		var m:Dictionary=sim.mobs.values().back();m.p=Vector2(p.p)+Vector2.from_angle(i*.28)*100.
 	for i in 16:
 		sim.t+=.20;audio.observe(W.unpack(W.pack(sim.frame(),1)),1);audio.advance_soundscape(.20)
-	check(audio.combat_music and audio.music_blend>.95 and audio.background.combat.playing and not audio.background.calm.playing,"battle track selected after crossfade")
+	check(audio.combat_intensity>.8 and not audio.combat_music and audio.background.wind.playing and audio.background.crickets.volume_db< -10.,"combat recedes ambient without unapproved music")
 	sim.mobs.clear()
 	for i in 55:
 		sim.t+=.20;audio.observe(W.unpack(W.pack(sim.frame(),1)),1);audio.advance_soundscape(.20)
-	check(not audio.combat_music and audio.music_blend<.05 and audio.background.calm.playing and not audio.background.combat.playing and audio.density>.5,"late-game quiet interval really returns to calm")
+	check(not audio.combat_music and audio.combat_intensity<.2 and audio.background.wind.playing and audio.density>.5,"late quiet returns to ambient")
 	audio.pause_gate({"phase":"paused"});audio.advance_soundscape(.25);audio.advance_soundscape(.25)
-	check(audio.pause_gain<.3 and audio.background.calm.playing,"paused game ducks background")
-	var n:=int(audio.heard.get("ui_hover",0));audio.nudge();audio.nudge()
-	check(int(audio.heard.get("ui_hover",0))==n+1,"nudge remains audible during pause and rate-limited")
+	check(audio.pause_gain<.3 and audio.background.wind.playing,"paused game ducks background")
+	var n:=int(audio.heard.get("partner_nudge",0));audio.nudge();audio.nudge()
+	check(int(audio.heard.get("partner_nudge",0))==n+1,"nudge remains audible during pause and rate-limited")
 	audio.pause_gate({"phase":"live"});audio.halt();audio.stamp=25.
 	audio.audit_dry_run=true
 	var efforts:=int(audio.heard.get("effort",0))

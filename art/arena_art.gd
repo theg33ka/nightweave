@@ -318,7 +318,10 @@ func _draw_attached_fx()->bool:
 			HeroEffects.curse_smooth(self,_screen(curse.p),float(curse.left),_clock)
 		var star:Dictionary=state.get("star",{})
 		if not star.is_empty():
-			HeroEffects.charge_smooth(self,center,Vector2(star.dir),float(star.reach),float(star.left),_clock)
+			var axis:=Vector2(star.dir)
+			var muzzle:=float(star.get("focus_offset",0.))
+			var focus:=center+axis*muzzle
+			HeroEffects.charge_smooth(self,focus,axis,maxf(0.,float(star.reach)-muzzle),float(star.left),_clock)
 		var well:Dictionary=state.get("gravity",{})
 		var wells:Array=well.get("centers",[])
 		if wells.size()==2:
@@ -591,7 +594,26 @@ func _draw_damage_numbers()->void:
 		count+=1
 		if count>=32:break
 
+# Visible launch evidence for a new/delayed snapshot. A faded tracer along
+# the actual muzzle segment is not a second travelling projectile.
+func _draw_muzzle_traces()->void:
+	for e in _frame.get("shot_launches",[]):
+		var age:=_clock-float(e.born)
+		if age<-.025 or age>.50:continue
+		var alpha:=1.-smoothstep(.10,.50,maxf(age,0.))
+		var d:=Vector2(e.dir).normalized()
+		var meta:=int(e.meta);var kind:=meta%4;var skin:=floori(meta/4.)-1
+		var at:=_screen(Vector2(e.p))
+		if skin>=0:at-=Vector2(0,14)
+		if not _onscreen(at,40.):continue
+		var end:=at+d*clampf(float(e.span),0.,40.)
+		var tone:Color=HeroEffects.PIGMENT[skin] if skin>=0 and skin<HeroEffects.PIGMENT.size() else (LILAC if kind==1 else CORAL if kind==2 else MINT if kind==3 else BRASS)
+		draw_line(at,end,Color(tone,.24*alpha),3.2,true)
+		draw_line(at,end,Color(tone,.56*alpha),1.25,true)
+		draw_circle(at,2.4,Color(tone,.88*alpha))
+
 func _draw_shots() -> void:
+	_draw_muzzle_traces()
 	var shots: PackedVector2Array = _frame.get("shots", _empty)
 	for i in range(0, shots.size() - 2, 3):
 		var id := int(shots[i+1].x)
@@ -645,33 +667,11 @@ func _draw_people() -> void:
 		if not _onscreen(pos, -26.0) and not is_local:
 			_draw_pointer(pos, tone, down)
 			continue
-		var aim: Vector2 = data.get("f", Vector2.RIGHT)
-		if aim.length_squared() < 0.01:
-			aim = Vector2.RIGHT
-		aim = aim.normalized()
 		var stamp:=_pred_clock if is_local and _pred_active else _clock
-		var actual_cast:=float(data.get("action_age",999.))<.4
 		if not _visual_turns.has(id):_visual_turns[id]={}
 		var turn:Dictionary=_visual_turns[id]
-		var serial:=int(data.get("cast_serial",0))
-		# A new strike requests a committed facing. First turn through 45°
-		# poses; then play its directional attack atlas, never the wrong row.
-		# The short presentation phase may lag the impact VFX at extreme angles.
-		if actual_cast and int(turn.get("cast_serial",-1))!=serial:
-			turn.cast_serial=serial;turn.cast_row=HeroMotion.cast_sector(data);turn.cast_started=-1.
-		var cast_started:=float(turn.get("cast_started",-2.))
-		var in_cast:=turn.has("cast_row") and (cast_started<0. or stamp-cast_started<.4)
-		var face:Vector2=HeroMotion.sector_vector(int(turn.cast_row)) if in_cast else Vector2(data.get("move_dir",aim))
-		var desired:=HeroMotion.attack_row(face)
-		if not in_cast and not bool(data.get("moving",false)) and turn.has("row"):desired=int(turn.row)
-		var rendered:=HeroMotion.turn_step(turn,desired,stamp)
-		if in_cast and rendered==desired:
-			if cast_started<0.:turn.cast_started=stamp;cast_started=stamp
-			data.action_age=stamp-cast_started
-			data.cast_dir=HeroMotion.sector_vector(desired)
-		else:data.action_age=999.
-		data["render_sector"]=rendered
-		face=HeroMotion.sector_vector(rendered)
+		var rendered:=HeroMotion.prepare_pose(data,turn,stamp)
+		var face:=HeroMotion.sector_vector(rendered)
 		var sx := -1.0 if face.x < -0.06 else 1.0
 		var before: Vector2 = _old_p.get(id, p)
 		var rate := clampf(before.distance_to(p) / maxf(_step, 0.006) / 160.0, 0.0, 1.0)
@@ -704,11 +704,11 @@ func _draw_people() -> void:
 		var blink:=.48 if flash_age<.34 and int(flash_age/.075)%2==0 else 1.
 		var tint:=Color(1.0+1.15*hit,1.0+0.68*hit,1.0+0.42*hit,blink)
 		if not HeroMotion.draw(self,role,ground,sx,data,_clock,tint,HERO_DRAW_SCALE):
-			if aim.y < -0.27:_draw_focus(body,aim,role,tone)
+			if face.y < -0.27:_draw_focus(body,face,role,tone)
 			draw_set_transform(body,gait*0.038,Vector2(sx,1.0))
 			draw_texture_rect(sprite,Rect2(-25.5,-25.5,51,51),false,tint)
 			draw_set_transform(Vector2.ZERO,0)
-			if aim.y >= -0.27:_draw_focus(body,aim,role,tone)
+			if face.y >= -0.27:_draw_focus(body,face,role,tone)
 		if not is_local:_partner_tag(pos+Vector2(0,-73),false)
 		if is_local:
 			draw_colored_polygon(PackedVector2Array([pos+Vector2(-3.3,-60),pos+Vector2(3.3,-60),pos+Vector2(0,-56)]),tone)

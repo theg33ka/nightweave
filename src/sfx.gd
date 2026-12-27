@@ -14,21 +14,28 @@ const STEP_DISTANCE:=[96.,84.,100.,87.,82.,98.,87.,94.]
 # Authored local WAV assets cover actual combat events. Old authored cues are
 # retained only for unavailable / unmatched UI, alarms, footsteps and effects.
 const REAL_SAMPLES:Dictionary={
-	"brace":["hit_blunt_01"],"shard":["attack_magic_frost"],"rift":["attack_magic_gravity"],
-	"surf":["attack_swish_01"],"thorn":["attack_swish_01","hit_blade_01"],"veil":["attack_swish_01"],
-	"signal":["attack_magic_frost"],"comet":["attack_magic_gravity"],"cast":["attack_swish_01"],
-	"cast_ward":["hit_blunt_01"],"cast_frost":["attack_magic_frost"],"cast_gravity":["attack_magic_gravity"],
-	"cast_tide":["attack_swish_01"],"cast_thorn":["hit_blade_01"],"cast_veil":["attack_swish_01"],
-	"cast_radio":["attack_magic_frost"],"cast_comet":["attack_magic_gravity"],
-	"creature":["hit_blunt_01","hit_blade_01"],"creature_guardian":["hit_blunt_01"],
-	"creature_wisp":["hit_blade_01"],"crumble":["hit_blunt_01"],
-	"creature_voice":["enemy_creature_01"],"hurt":["hurt_female_01"],
-	"down":["hurt_female_01"],"effort":["attack_effort_01"]
+	"brace":["ref_blunt"],"shard":["rin_ice"],"rift":["r2_mara_a","r2_mara_b"],
+	"surf":["r3_teira_wave_a","r3_teira_wave_b"],"thorn":["essa_thorn"],"veil":["r2_sai_set"],
+	"signal":["luma_signal"],"comet":["vega_fire_a","vega_fire_b"],"cast":["r2_sword_swing_a","r2_sword_swing_b"],
+	"cast_ward":["r3_nema_wave_a","r3_nema_wave_b"],
+	"cast_frost":["r2_rin_a_take1","r2_rin_a_take2","r2_rin_a_take3","r2_rin_b_take1","r2_rin_b_take2","r2_rin_b_take3"],
+	"cast_gravity":["r2_mara_a","r2_mara_b"],"cast_tide":["r3_teira_wave_a","r3_teira_wave_b"],"tide_return":["r3_teira_wave_a","r3_teira_wave_b"],
+	"cast_thorn":["essa_thorn"],"cast_veil":["r2_sai_set"],"cast_radio":["luma_signal"],"cast_comet":["vega_fire_a","vega_fire_b"],
+	"vega_charge":["vega_charge"],"vega_impact":["r2_vega_hit_a","r2_vega_hit_b"],"mara_impact":["mara_impact"],
+	"rin_impact":["rin_ice"],"sai_trigger":["r2_sai_trigger"],"nema_shield":["nema_shield"],
+	"blade_swing":["r2_sword_swing_a","r2_sword_swing_b"],"blade_impact":["r2_sword_contact"],"critical_hit":["r2_crit_a","r2_crit_b"],
+	"creature":["hit_flesh"],"creature_guardian":["hit_armor"],"blunt_impact":["ref_blunt"],"creature_wisp":["hit_flesh"],"crumble":["mob_die"],
+	"creature_voice":["mob_hurt_a","mob_hurt_b"],"hurt":["hero_hurt_a","hero_hurt_b"],
+	"down":["hero_hurt_a","hero_hurt_b"],"effort":["hero_effort_a","hero_effort_b"],
+	"step":["footstep"],"step_iron":["footstep"],"step_softsole":["footstep"],"step_heavyboot":["footstep"],
+	"step_tideheel":["footstep"],"step_heel":["footstep"],"step_robe":["footstep"],"step_lightboot":["footstep"],"step_steadyboot":["footstep"],
+	"shard_xp":["pickup"],"ui":["ui_click"],"ui_hover":["ui_click"],"ui_open":["ui_click"],"ui_close":["ui_click"],
+	"partner_nudge":["r2_nudge_a","r2_nudge_b"],"level":["level"],"revive":["heal"],"heal":["heal"],"evolve":["level"],"milestone":["level"]
 }
 const DEFAULT_LEVELS:Dictionary={"master":1.0,"sfx":1.0,"voices":.90,"ambience":.80,"music":.83}
 const LEVEL_KEYS=["master","sfx","voices","ambience","music"]
-const VOICE_CUES=["hurt","down","effort","creature_voice"]
-const BACKGROUND_FILES={"ruins":"ambient_dusk_ruins","rift":"ambient_rift","calm":"music_calm_texture","combat":"music_combat_texture"}
+const VOICE_CUES=["hurt","down","effort","creature_voice","crumble"]
+const BACKGROUND_FILES={"wind":"ambient_wind","crickets":"ambient_crickets"}
 # trim dB, own retrigger gap, priority. Master mute owns all categories.
 const MIX := {
 	"brace":[-14.0,.20,2],"shard":[-13.0,.20,2],"rift":[-14.5,.32,2],"surf":[-14.5,.24,2],
@@ -36,7 +43,7 @@ const MIX := {
 	"cast":[-12.0,.40,3],"cast_ward":[-10.0,.40,3],"cast_frost":[-9.5,.40,3],
 	"cast_gravity":[-10.5,.62,3],"cast_tide":[-11.0,.50,3],"cast_thorn":[-11.5,.40,3],
 	"cast_veil":[-11.0,.40,3],"cast_radio":[-11.0,.40,3],"cast_comet":[-10.5,.42,3],
-	"creature":[-14.0,.38,2],"creature_guardian":[-13.0,.46,2],"creature_wisp":[-15.0,.40,2],"crumble":[-15.5,.43,1],"shard_xp":[-22.5,.70,1],
+	"creature":[-14.0,.38,2],"creature_guardian":[-13.0,.46,2],"creature_wisp":[-15.0,.40,2],"crumble":[-15.5,.65,2],"shard_xp":[-22.5,.70,1],
 	"creature_voice":[-22.0,2.1,1],"effort":[-15.0,1.7,2],
 	"hurt":[-8.5,.70,5],"down":[-7.5,1.15,8],"revive":[-9.5,1.1,7],
 	"level":[-10.5,1.1,6],"elite":[-9.0,5.,6],"danger":[-7.8,1.02,7],"sickle":[-7.8,1.02,7],
@@ -44,7 +51,11 @@ const MIX := {
 	"step_heavyboot":[-23.,.63,0],"step_tideheel":[-23.5,.54,0],"step_heel":[-23.,.54,0],
 	"step_robe":[-24.5,.64,0],"step_lightboot":[-24.,.55,0],"step_steadyboot":[-23.5,.60,0],"reload":[-20.0,.48,1],"evolve":[-10.5,1.1,6],"milestone":[-11.0,2.,5],
 	"ui":[-13.0,.12,3],"ui_hover":[-18.0,.30,0],"ui_open":[-15.5,.26,2],"ui_close":[-15.5,.26,2],
-	"countdown":[-10.2,.22,7],"go":[-10.5,.25,7]}
+	"countdown":[-10.2,.22,7],"go":[-10.5,.25,7],
+	"vega_charge":[-13.,.38,3],"vega_impact":[-10.,.52,3],"mara_impact":[-13.,1.45,2],
+	"rin_impact":[-15.,.65,2],"tide_return":[-19.,.6,2],"sai_trigger":[-11.,.7,3],"nema_shield":[-10.,.45,4],
+	"blunt_impact":[-14.,.52,2],"blade_swing":[-15.,.85,1],"blade_impact":[-13.,.52,2],"critical_hit":[-11.,.7,3],
+	"partner_nudge":[-12.,.60,3],"heal":[-16.,1.3,1]}
 const MIXBUS:= &"NW Mix"
 const VOICE_CENTER:= &"NW Voices"
 const VOICE_LEFT:= &"NW Voices L"
@@ -58,7 +69,7 @@ const VOICES := 10
 const COMBAT_VOICES:=5
 const CRITICAL_VOICES:=3
 const CASTS:=["cast","cast_ward","cast_frost","cast_gravity","cast_tide","cast_thorn","cast_veil","cast_radio","cast_comet"]
-const UI_CUES:=["ui","ui_hover","ui_open","ui_close","countdown","go"]
+const UI_CUES:=["ui","ui_hover","ui_open","ui_close","countdown","go","partner_nudge"]
 const MILESTONE_SECONDS:=300
 var bank:Dictionary={}
 var channels:Array[AudioStreamPlayer]=[]
@@ -72,12 +83,14 @@ var background:Dictionary={}
 var real_loaded:Dictionary={}
 var levels:Dictionary=DEFAULT_LEVELS.duplicate()
 var soundscape_active:=false
+var released:=false
 var combat_intensity:=0.
 var recent_combat:=0.
 var combat_music:=false
 var music_blend:=0.
 var pause_gain:=1.
 var creature_seen:Dictionary={}
+var seen_damage:Dictionary={}
 var variation:Dictionary={}
 var heard:Dictionary={}
 var requested:Dictionary={}
@@ -154,10 +167,11 @@ func _ready()->void:
 	for key in MIX:
 		var pair:Array[AudioStreamWAV]=[]
 		for sample in REAL_SAMPLES.get(key,[]):
-			var stream:=_load_wav("res://assets/audio/%s.wav"%sample)
+			var stream:=_load_wav("res://assets/audio/reviewed/%s.wav"%sample)
 			if stream!=null:pair.append(stream)
 		if not pair.is_empty():real_loaded[key]=pair.size()
-		else:
+		elif not REAL_SAMPLES.has(key):
+			# Legacy warning/countdown cues only; never substitute a rejected sound.
 			for v in 3:
 				var stream:=_load_wav("res://assets/audio/r7/%s_%d.wav"%[key,v])
 				if stream!=null:pair.append(stream)
@@ -170,14 +184,36 @@ func _ready()->void:
 		var ch:=AudioStreamPlayer.new();ch.bus=VOICE_CENTER
 		add_child(ch);voice_players.append(ch);voice_ends.append(-100.)
 	for key in BACKGROUND_FILES:
-		var wave:=_load_wav("res://assets/audio/%s.wav"%str(BACKGROUND_FILES[key]))
+		var wave:=_load_wav("res://assets/audio/reviewed/%s.wav"%str(BACKGROUND_FILES[key]))
 		if wave==null:continue
 		var loop:=wave.duplicate() as AudioStreamWAV
 		loop.loop_mode=AudioStreamWAV.LOOP_FORWARD
 		loop.loop_begin=0;loop.loop_end=maxi(1,roundi(loop.get_length()*loop.mix_rate))
 		var ch:=AudioStreamPlayer.new();ch.stream=loop
-		ch.bus=MUSIC_BUS if key in ["calm","combat"] else AMBIENCE_BUS
+		ch.bus=AMBIENCE_BUS
 		ch.volume_db=-80.;add_child(ch);background[key]=ch
+
+func release_audio()->void:
+	if released:return
+	released=true
+	# Explicit release while playback still has a live audio server; an
+	# immediate quit with looping ambience otherwise retains WAV playback refs.
+	halt()
+	for ch in channels:
+		if is_instance_valid(ch):ch.stream=null
+	for ch in voice_players:
+		if is_instance_valid(ch):ch.stream=null
+	for ch in background.values():
+		if is_instance_valid(ch):ch.stream=null
+
+func _exit_tree()->void:
+	for ch in channels:
+		if is_instance_valid(ch):ch.stop();ch.stream=null
+	for ch in voice_players:
+		if is_instance_valid(ch):ch.stop();ch.stream=null
+	for ch in background.values():
+		if is_instance_valid(ch):ch.stop();ch.stream=null
+	bank.clear();background.clear();channels.clear();voice_players.clear()
 
 func _bus(name:StringName,send:StringName,pan:float=0.,limited:bool=false)->void:
 	var idx:=AudioServer.get_bus_index(name)
@@ -240,11 +276,11 @@ func _quiet_effort(tag:String,offset:Vector2,trim:float)->bool:
 	return true
 
 func _start_background()->void:
-	if soundscape_active:return
+	if released or soundscape_active:return
 	soundscape_active=true;combat_intensity=0.;recent_combat=0.;combat_music=false
 	music_blend=0.;pause_gain=1.
 	if audit_dry_run:return
-	for key in ["ruins","rift","calm"]:
+	for key in BACKGROUND_FILES:
 		if background.has(key):background[key].play()
 
 func stop_soundscape()->void:_stop_background()
@@ -262,20 +298,14 @@ func advance_soundscape(dt:float)->void:
 	if not soundscape_active:return
 	dt=clampf(dt,0.,.25)
 	pause_gain=move_toward(pause_gain,.20 if blocked else 1.,dt*2.)
-	# These are independent full music tracks, NOT sample-locked stems.
-	# Hold one track during steady state; fade briefly only at a state change.
-	music_blend=move_toward(music_blend,1. if combat_music else 0.,dt/2.2)
+	# Only reviewed wind and crickets; retain Music bus/settings but no
+	# unapproved track. Let the environment recede gently during combat.
 	if not audit_dry_run:
-		for key in ["ruins","rift"]:
+		for key in BACKGROUND_FILES:
 			if background.has(key) and not background[key].playing:background[key].play()
-		if background.has("calm") and music_blend<.999 and not background.calm.playing:background.calm.play()
-		if background.has("combat") and music_blend>.001 and not background.combat.playing:background.combat.play()
-		if music_blend>=.999 and background.has("calm") and background.calm.playing:background.calm.stop()
-		if music_blend<=.001 and background.has("combat") and background.combat.playing:background.combat.stop()
-	_level_background("ruins",.72*(1.-.35*combat_intensity))
-	_level_background("rift",.35+.30*combat_intensity)
-	_level_background("calm",.82*cos(music_blend*PI*.5))
-	_level_background("combat",.82*sin(music_blend*PI*.5))
+	_level_background("wind",.74*(1.-.24*combat_intensity))
+	_level_background("crickets",.58*(1.-.55*combat_intensity))
+
 
 func _update_soundscape(f:Dictionary,listener:Vector2,dt:float)->void:
 	var threats:=0.
@@ -291,8 +321,7 @@ func _update_soundscape(f:Dictionary,listener:Vector2,dt:float)->void:
 	var target:=clampf((threats-2.)/15.+recent_combat*.46,0.,1.)
 	var pace:=3.4 if target>combat_intensity else .72
 	combat_intensity=lerpf(combat_intensity,target,1.-exp(-dt*pace))
-	if not combat_music and combat_intensity>=.57:combat_music=true
-	elif combat_music and combat_intensity<=.25:combat_music=false
+	combat_music=false;music_blend=0.
 
 func _active(i:int,now:float)->bool:
 	return voice_until[i]>now if audit_dry_run else channels[i].playing or voice_until[i]>now
@@ -308,7 +337,7 @@ func _silence()->void:
 
 func _stop_game()->void:
 	_stop_range(0,COMBAT_VOICES+CRITICAL_VOICES);_stop_voice()
-	previous={};elite_ids.clear();urgent_ids.clear();creature_seen.clear();cooldown_until.clear();group_until.clear()
+	previous={};elite_ids.clear();urgent_ids.clear();creature_seen.clear();seen_damage.clear();cooldown_until.clear();group_until.clear()
 	regular_recent.clear();step_travel=0.;density=0.;close_mobs_live=0;xp_pending=0.;kills_pending=0
 
 func halt()->void:
@@ -319,7 +348,9 @@ func fresh(f:Dictionary)->void:
 	previous=f;stamp=float(f.get("t",0.))
 	_stop_range(0,COMBAT_VOICES+CRITICAL_VOICES);_stop_voice()
 	cooldown_until.clear();group_until.clear();regular_recent.clear()
-	elite_ids.clear();urgent_ids.clear();creature_seen.clear();step_travel=0.;xp_pending=0.;kills_pending=0;close_mobs_live=0;next_threat_scan=stamp
+	elite_ids.clear();urgent_ids.clear();creature_seen.clear();seen_damage.clear()
+	for e in f.get("damage_events",[]):seen_damage[int(e.id)]=stamp
+	step_travel=0.;xp_pending=0.;kills_pending=0;close_mobs_live=0;next_threat_scan=stamp
 	density=0.
 	var ms:PackedVector2Array=f.get("mobs",PackedVector2Array())
 	for i in range(0,ms.size()-2,3):
@@ -333,7 +364,9 @@ func _drop(reason:String)->bool:
 func _group(cue:String)->String:
 	if cue in CASTS:return "signature"
 	if cue in ["brace","shard","rift","surf","thorn","veil","signal","comet"]:return "attack"
-	if cue in ["creature","creature_guardian","creature_wisp","crumble"]:return "impact"
+	if cue in ["creature","creature_guardian","creature_wisp","vega_impact","mara_impact","rin_impact","blade_impact","blunt_impact"]:return "impact"
+	if cue=="crumble":return "monster_death"
+	if cue=="sai_trigger" or cue=="nema_shield" or cue=="tide_return":return "hero_effect"
 	if cue=="creature_voice":return "monster_voice"
 	if cue in STEP_CUES or cue in ["shard_xp","step","reload"]:return "foley"
 	if cue in ["danger","sickle"]:return "warning"
@@ -343,13 +376,17 @@ func _group_gap(group:String)->float:
 	match group:
 		"signature":return .34+.24*density
 		"attack":return .29+.27*density
-		"impact":return .56+.59*density
+		"impact":return .45+.60*density
+		"critical_hit":return .65+.5*density
+		"hero_effect":return .36+.26*density
 		"foley":return .43+.60*density
 		"warning":return 1.02
 		"monster_voice":return 2.3
+		"monster_death":return 1.4+.8*density
 		_:return 0.
 
 func _emit_cue(cue:String,tag:String="",offset:Vector2=Vector2.ZERO,trim:float=0.)->bool:
+	if released:return false
 	requested[cue]=int(requested.get(cue,0))+1
 	if muted or volume<=0. or channels.is_empty() or not bank.has(cue):return _drop("muted_or_unavailable")
 	var pair:Array=bank[cue]
@@ -454,7 +491,7 @@ func ui_hover()->void:_emit_cue("ui_hover")
 func ui_open()->void:_emit_cue("ui_open")
 func ui_close()->void:_emit_cue("ui_close")
 # A quiet wall-clock UI cue remains audible on the paused/minimized peer.
-func nudge()->void:_emit_cue("ui_hover","partner_nudge",Vector2.ZERO,-7.)
+func nudge()->void:_emit_cue("partner_nudge","partner_nudge",Vector2.ZERO,-3.)
 
 func countdown(status:Dictionary)->void:
 	var phase:=str(status.get("phase","live"))
@@ -504,7 +541,7 @@ func _threats(f:Dictionary,listener:Vector2,q:Array)->void:
 		if not elite_ids.has(eid):_item(q,"elite","",offset)
 	elite_ids=visible
 	creature_seen=nearby
-	if monster_voice is Vector2:_item(q,"creature_voice","",monster_voice)
+	# Hurt voices are emitted only on actual damage, not enemy proximity.
 	var hs:PackedVector2Array=f.get("hazards",PackedVector2Array())
 	for i in range(0,hs.size()-1,2):
 		var offset:=hs[i]-listener
@@ -514,34 +551,60 @@ func _threats(f:Dictionary,listener:Vector2,q:Array)->void:
 			if not urgent_ids.has(token):_item(q,"danger","",offset)
 	urgent_ids=threats
 
+func _impact_cue(kind:int,source:int)->String:
+	match source:
+		0:return "blunt_impact"
+		7:return "vega_impact"
+		2:return "mara_impact"
+		1:return "rin_impact"
+		8:return "blade_impact"
+	return "creature_guardian" if kind==7 else ("creature_wisp" if kind==8 else "creature")
+
 func _mob_impact(f:Dictionary,prior:Dictionary,centre:Vector2,q:Array)->void:
+	var best:=660.*660.
+	var chosen:Dictionary={}
+	for id in seen_damage.keys():
+		if stamp-float(seen_damage[id])>1.5:seen_damage.erase(id)
+	for e in f.get("damage_events",[]):
+		var id:int=int(e.id)
+		if seen_damage.has(id):continue
+		seen_damage[id]=stamp
+		# Don't replay old hits entering a different interest region.
+		if stamp-float(e.get("born",stamp))>.42:continue
+		var point:=Vector2(e.p);var dist:=point.distance_squared_to(centre)
+		var src:=int(e.get("source",-1))
+		if src!=7 and dist>360.*360.:continue
+		var score:=dist*(.55 if src==7 else (.78 if bool(e.crit) else 1.))
+		if score>=best:continue
+		best=score;chosen=e
+	if not chosen.is_empty():
+		var offset:=Vector2(chosen.p)-centre
+		var source:=int(chosen.get("source",-1));var target:=int(chosen.get("kind",0))
+		# An illusion's explosion is already its own phase cue, not another
+		# blunt impact. A beam always uses its beam contact, even on a guardian.
+		if source!=5:_item(q,_impact_cue(target,source),"",offset,-1.5 if density>.7 else 0.)
+		if bool(chosen.get("crit",false)):_item(q,"critical_hit","",offset,-2.)
+		if source==8:_item(q,"blade_swing","",offset,-5.)
+		if bool(chosen.get("dead",false)):_item(q,"crumble","",offset,-3.)
+		elif source!=2 and source!=7:_item(q,"creature_voice","",offset,-8.)
+		return
+	# Only legacy/local fixtures without authoritative events use HP-delta.
+	if f.has("damage_events"):return
 	var ms:PackedVector2Array=f.get("mobs",PackedVector2Array())
 	var old:PackedVector2Array=prior.get("mobs",PackedVector2Array())
 	var hp:Dictionary={}
-	for i in range(0,old.size()-2,3):
-		hp[int(old[i+1].x)]=old[i+2].x
-	var best:=360.*360.
-	var focus:=Vector2.ZERO
-	var kind:=0
-	var found:=false
-	var previous_events:Dictionary={}
-	for e in prior.get("damage_events",[]):previous_events[int(e.id)]=true
-	for e in f.get("damage_events",[]):
-		var point:=Vector2(e.p);var dist:=point.distance_squared_to(centre)
-		if previous_events.has(int(e.id)) or dist>=best:continue
-		found=true;best=dist;focus=point-centre;kind=7 if bool(e.crit) else 0
+	for i in range(0,old.size()-2,3):hp[int(old[i+1].x)]=old[i+2].x
+	best=360.*360.
+	var focus:=Vector2.ZERO;var kind:=-1
 	for i in range(0,ms.size()-2,3):
-		var id:=int(ms[i+1].x)
-		var dist:=centre.distance_squared_to(ms[i])
-		if dist>=best or not hp.has(id) or ms[i+2].x>=float(hp[id])-(.075 if density>.6 else .035):continue
-		best=dist;focus=ms[i]-centre;kind=int(ms[i+1].y);found=true
-	if found:
-		# New canonical wire types 7=stone guardian / 8=flutter wisp. Only
-		# actual damage on a received mob is sounded; no added warnings.
-		var cue:="creature_guardian" if kind==7 else ("creature_wisp" if kind==8 else "creature")
-		_item(q,cue,"",focus,-1.5 if density>.7 else 0.)
+		var id:=int(ms[i+1].x);var dist:=centre.distance_squared_to(ms[i])
+		if dist>=best or not hp.has(id) or ms[i+2].x>=float(hp[id])-.015:continue
+		best=dist;focus=ms[i]-centre;kind=int(ms[i+1].y)
+	if kind>=0:_item(q,_impact_cue(kind,-1),"",focus)
+
 
 func observe(f:Dictionary,listener_id:int)->void:
+	if released:return
 	var now:=float(f.get("t",0.))
 	if blocked:return
 	if previous.is_empty() or now<stamp or now-stamp>1.5:
@@ -587,7 +650,33 @@ func observe(f:Dictionary,listener_id:int)->void:
 		elif float(p.get("hp",0.))<float(old.get("hp",0.))-.01:_item(q,"hurt",tag,offset,trim)
 		if int(p.get("form_mask",0))!=int(old.get("form_mask",0)):_item(q,"evolve",tag,offset,trim)
 		if down:continue
-		if int(p.get("cast_serial",0))>int(old.get("cast_serial",0)):
+		var attached:Dictionary=p.get("attached_fx",{});var old_attached:Dictionary=old.get("attached_fx",{})
+		if role==7 and attached.has("star") and not old_attached.has("star"):
+			_item(q,"vega_charge",tag,offset,trim)
+		var guard_changes:=0
+		if role==0:
+			# guard_pop and the main pulse share the historic cast counter.
+			# Keep them separate even when shield restoration and consumption
+			# happen between the same two received packets.
+			guard_changes=maxi(0,int(p.get("guard_serial",0))-int(old.get("guard_serial",0))) if p.has("guard_serial") else maxi(0,old_attached.get("ward",[]).size()-attached.get("ward",[]).size())
+			if guard_changes>0:_item(q,"nema_shield",tag,offset,trim)
+		if role==3:
+			# The attached crest carries the authoritative path leg. Sound the
+			# actual return once, not every moving crest or every damaged mob.
+			var return_at:Variant=null
+			for wave in attached.get("tide",[]):
+				if int(wave.get("leg",0))!=2:continue
+				for old_wave in old_attached.get("tide",[]):
+					if wave.get("born")==old_wave.get("born") and wave.get("slot")==old_wave.get("slot") and int(old_wave.get("leg",0))<2:
+						if return_at==null or Vector2(wave.p).distance_squared_to(centre)<Vector2(return_at).distance_squared_to(centre):return_at=wave.p
+						break
+			if return_at is Vector2:_item(q,"tide_return",tag,Vector2(return_at)-centre,trim)
+		if role==5 and not old_attached.get("decoys",[]).is_empty() and attached.get("decoys",[]).is_empty():
+			var source_pos:=Vector2(old_attached.decoys[0].p)
+			_item(q,"sai_trigger",tag,source_pos-centre,trim)
+		if float(p.get("hp",0.))>float(old.get("hp",0.))+2.0 and not was_down:
+			_item(q,"heal",tag,offset,trim-3.)
+		if int(p.get("cast_serial",0))-int(old.get("cast_serial",0))>guard_changes:
 			_item(q,str(CAST_CUES[role]),tag,offset,trim)
 			_item(q,"effort",tag,offset,trim-1.)
 		if local and p.get("moving",false):
@@ -600,9 +689,11 @@ func observe(f:Dictionary,listener_id:int)->void:
 		elif local:step_travel=0.
 	var kills_delta:=maxi(0,int(f.get("kills",0))-int(previous.get("kills",0)))
 	kills_pending+=kills_delta
-	if kills_pending>=(4 if density>.6 else 2) or int(f.get("elite_kills",0))>int(previous.get("elite_kills",0)):
+	# Authoritative hit/death metadata prevents a distant kill from drowning
+	# out the listener's actual beam hit. Legacy fixtures retain coarse cue.
+	if not f.has("damage_events") and (kills_pending>=(4 if density>.6 else 2) or int(f.get("elite_kills",0))>int(previous.get("elite_kills",0))):
 		kills_pending=0;_item(q,"crumble")
-	else:_mob_impact(f,previous,centre,q)
+	_mob_impact(f,previous,centre,q)
 	_threats(f,centre,q)
 	# Important cues first. Equally relevant events prefer local/nearer origin;
 	# group cooldown then turns bursts/multi-hit/team events into a single audible gesture.

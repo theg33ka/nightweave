@@ -1,6 +1,7 @@
 extends RefCounted
 const Upgrades=preload("res://src/upgrades.gd")
 const Kits=preload("res://src/loadouts.gd")
+const MotionModel=preload("res://src/motion_model.gd")
 
 # Host only. Abilities never instantiate game nodes, synthesize inputs or recursively fire proc events.
 # sim.hero_fx is a capped list of inexpensive telegraphs, reproduced by both peers.
@@ -116,20 +117,22 @@ static func starlight(sim,p:Dictionary,dt:float,_controls:Dictionary)->void:
 	var reach:=Kits.reach(7,variant(p))+25.*rank(p,14)
 	if h.has("star_pending"):
 		var pending:Dictionary=h.star_pending
-		pending.left-=dt;p.f=pending.dir
+		pending.left-=dt
 		if pending.left<=0.:
 			h.erase("star_pending")
-			var origin:Vector2=p.p
+			var center:Vector2=p.p
+			# The hitscan is not a homing missile. The charged, visible energy
+			# focus already shows its axis; never swing it at the last instant.
 			var axis:Vector2=pending.dir
-			if sim.mobs.has(int(pending.get("target",-1))):axis=dir_of(origin,sim.mobs[int(pending.target)].p,axis)
-			p.f=axis
-			var end:=origin+axis*reach
+			var origin:=center+axis*MotionModel.BEAM_FOCUS_OFFSET
+			var end:=center+axis*reach
 			var power:=strength(sim,p)*2.65
 			bolt(sim,7,origin,end,Kits.radius(7,variant(p))+2.*rank(p,15),power,"line",p)
-			if form(p,1):disk(sim,7,origin+axis*float(pending.dist),65.,power*.55,19.,"burst",p)
+			if form(p,1):disk(sim,7,center+axis*float(pending.dist),65.,power*.55,19.,"burst",p)
 			if form(p,2):
 				var offset:=axis.orthogonal()*33.
 				bolt(sim,7,origin+offset,end+offset,15.+2.*rank(p,15),power*.72,"line",p)
+			p.cast_dir=axis
 			p.action_age=0.;p.cast_serial=int(p.get("cast_serial",0))+1
 	if not charge(p,"star_cd",dt,.20) or h.has("star_pending") or not firing(p):return
 	var origin:Vector2=p.p
@@ -139,8 +142,9 @@ static func starlight(sim,p:Dictionary,dt:float,_controls:Dictionary)->void:
 	var axis:=dir_of(origin,at) if aimed(p) else ray(p)
 	var delay:=Kits.duration(7,variant(p))
 	h.star_cd=cooldown(p)
+	# Lock the actual axis for the charge telegraph and the later release.
+	# Running can continue in any direction; do not rotate the body here.
 	h.star_pending={"left":delay,"dir":axis,"dist":clampf((at-origin).dot(axis),45.,reach),"target":mid if aimed(p) else -1}
-	p.f=axis
 
 
 static func on_shot(_sim,_p:Dictionary,_id:int,_direction:Vector2,_projectile:int,_power:float)->bool:
@@ -216,9 +220,9 @@ static func second_site(sim,p:Dictionary,id:int,fallback:Vector2)->Vector2:
 
 static func ward(sim,p:Dictionary,id:int,dt:float)->void:
 	var h:Dictionary=p.hero
-	var radius:=Kits.radius(0,variant(p))+6.*rank(p,14)
+	var radius:=Kits.radius(0,variant(p))
 	if charge(p,"guard_cd",dt,.12):
-		h.guard_cd=5.8/Upgrades.signature_frequency(p.ranks)
+		h.guard_cd=Upgrades.guard_cycle(p.ranks)
 		h.ward=true
 		if form(p,2) or form(p,3):h.post=second_site(sim,p,id,Vector2(p.p)-Vector2(p.f)*86.)
 		if form(p,2):h.reserve=true
@@ -253,12 +257,13 @@ static func ward(sim,p:Dictionary,id:int,dt:float)->void:
 static func ward_pop(sim,p:Dictionary,pos:Vector2,second:bool)->void:
 	var h:Dictionary=p.hero
 	h["reserve" if second else "ward"]=false
-	disk(sim,0,pos,Kits.radius(0,variant(p))+6.*rank(p,14),strength(sim,p)*1.13,75.+10.*rank(p,15),"burst",p)
+	disk(sim,0,pos,Kits.radius(0,variant(p)),strength(sim,p)*1.13,75.+10.*rank(p,15),"burst",p)
 	sim.class_ward_pop(p,pos)
 	if form(p,3):
 		var rad:=Upgrades.radius(p,Kits.radius(0,variant(p)))
 		var endpoint:=projected_site(sim,p,maxf(230.,rad*2.7),rad*.78,pos,Vector2(pos)+Vector2(p.f)*100.)
 		bolt(sim,0,pos,endpoint,maxf(29.,rad*.26),strength(sim,p)*1.05,"line",p)
+	p.guard_serial=int(p.get("guard_serial",0))+1
 	p.action_age=0.;p.cast_serial=int(p.get("cast_serial",0))+1
 
 static func absorb(sim,p:Dictionary,id:int)->bool:
@@ -285,6 +290,7 @@ static func frost(sim,p:Dictionary,dt:float)->void:
 	h.cd=cooldown(p)
 	var old:Vector2=h.get("mirror",loc-Vector2(p.f)*42.)
 	h.mirror=loc
+	p.cast_dir=dir_of(loc,Vector2(sim.mobs[target].p),ray(p))
 	frost_chain(sim,p,loc,target,1.)
 	if form(p,1):
 		if old.distance_squared_to(loc)<24.*24.:old=loc-Vector2(p.f)*38.
@@ -370,21 +376,44 @@ static func gravity(sim,p:Dictionary,id:int,dt:float)->void:
 			else:fx(sim,2,"burst",c,Vector2(radius*.55,0),.55)
 		if form(p,3) and h.wells.size()==2:fx(sim,2,"line",h.wells[0],h.wells[1],.62)
 
+# Choose an actual target inside the visible muzzle's sector when possible.
+# A directed travelling wave cannot curve backward at birth.
+static func forward_target(sim,p:Dictionary,reach:float)->int:
+	var origin:=Vector2(p.p)
+	var forward:=MotionModel.visible_forward(p)
+	var closest:=reach*reach
+	var winner:=-1
+	for key in sim.mobs:
+		var delta:=Vector2(sim.mobs[key].p)-origin
+		if delta.length_squared()<=closest and (delta.length_squared()<1. or delta.normalized().dot(forward)>=cos(MotionModel.FACING_HALF_STEP-.005)):
+			winner=int(key);closest=delta.length_squared()
+	return winner
+
 static func tide(sim,p:Dictionary,id:int,dt:float)->void:
 	var h:Dictionary=p.hero
 	if charge(p,"cd",dt,.22) and firing(p) and h.get("waves",[]).is_empty():
-		var mid:=target(sim,p,Kits.reach(3,variant(p)))
+		var reach:=Kits.reach(3,variant(p))
+		var mid:=target(sim,p,reach)
 		if mid<0 and aimed(p):h.cd=.18
 		else:
 			h.cd=cooldown(p)
 			var start:Vector2=p.p
-			var d:=dir_of(start,sim.mobs[mid].p) if aimed(p) and mid>=0 else ray(p)
-			var dist:=clampf(start.distance_to(sim.mobs[mid].p)+26.,115.,Kits.reach(3,variant(p))) if aimed(p) and mid>=0 else Kits.reach(3,variant(p))
+			var front:=forward_target(sim,p,reach) if aimed(p) else -1
+			var wanted:=dir_of(start,Vector2(sim.mobs[front].p)) if front>=0 else (MotionModel.visible_forward(p) if aimed(p) else ray(p))
+			var d:=MotionModel.launch_direction(p,wanted)
+			var dist:=clampf(start.distance_to(sim.mobs[front].p)+26.,115.,reach) if front>=0 else reach
+			var forward:=MotionModel.visible_forward(p)
+			if form(p,1):
+				# Reserve space for both branches in the same muzzle sector.
+				var a:=wrapf(d.angle()-forward.angle(),-PI,PI)
+				d=forward.rotated(clampf(a,-MotionModel.FACING_HALF_STEP+.145,MotionModel.FACING_HALF_STEP-.145))
+			var muzzle:=start+forward*MotionModel.PROJECTILE_MUZZLE_OFFSET
 			var waves:Array=[]
 			for i in range(2 if form(p,1) else 1):
 				var arm:=d.rotated((-.14 if i==0 else .14) if form(p,1) else 0.)
-				waves.append({"p":start,"end":start+arm*dist,"leg":0,"slot":i,"born":sim.t,"dir":arm,"seen":{},"age":0.,"vfx":0.})
+				waves.append({"p":muzzle,"end":start+arm*dist,"leg":0,"slot":i,"born":sim.t,"dir":arm,"seen":{},"age":0.,"vfx":0.})
 			h.waves=waves
+			p.cast_dir=d
 			p.action_age=0.;p.cast_serial=int(p.get("cast_serial",0))+1
 	if not h.has("waves"):return
 	for i in range(h.waves.size()-1,-1,-1):
@@ -441,7 +470,7 @@ static func thorn(sim,p:Dictionary,dt:float)->void:
 	h.cd=cooldown(p)
 	p.action_age=0.;p.cast_serial=int(p.get("cast_serial",0))+1
 	h.aura_pulses=int(h.get("aura_pulses",0))+1
-	var power:=strength(sim,p)*(1.+.045*rank(p,14))
+	var power:=strength(sim,p)
 	var at:Vector2=p.p
 	fx(sim,4,"burst",at,Vector2(actual_radius,0),.38)
 	var deaths:Array=[]
@@ -452,7 +481,8 @@ static func thorn(sim,p:Dictionary,dt:float)->void:
 		var dealt:=power if distance<=actual_radius else (power*.52 if form(p,1) and distance<=actual_radius+Upgrades.radius(p,35.) else 0.)
 		if dealt<=0.:continue
 		var old:Vector2=m.p
-		hit(sim,p,mid,dealt,Vector2.ZERO)
+		if int(m.k) not in [3,7] and Upgrades.essa_root(p.ranks)>0.:m.nw_root_t=maxf(float(m.get("nw_root_t",0.)),float(sim.t)+Upgrades.essa_root(p.ranks))
+		hit(sim,p,mid,dealt,dir_of(at,old)*Upgrades.essa_push(p.ranks))
 		if not sim.mobs.has(mid) and form(p,2) and deaths.size()<2:deaths.append(old)
 	for pos in deaths:disk(sim,4,pos,63.,power*.55,20.,"burst",p)
 	if form(p,1):fx(sim,4,"trap",at,Vector2(actual_radius+Upgrades.radius(p,35.),0),.42)
