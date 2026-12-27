@@ -103,6 +103,9 @@ jobs:
           msi="Nightweave-$TAG-Setup.msi"
           sha256sum --strict -c "$zip.sha256" "$pack.sha256" "$msi.sha256"
           cmp "$pack" <(unzip -p "$zip" "$pack")
+          # A fixed asset name makes GitHub's latest/download URL work for every release.
+          cp "$msi" Nightweave-Setup.msi
+          sha256sum Nightweave-Setup.msi > Nightweave-Setup.msi.sha256
           # Refuse to relabel an unrelated commit if somebody reused a version.
           ref_status=$(curl -sS -o "$RUNNER_TEMP/ref.json" -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GH_REPO/git/ref/tags/$TAG")
           case "$ref_status" in
@@ -114,8 +117,8 @@ jobs:
             *) echo "Could not verify tag: $ref_status" >&2; exit 1;;
           esac
           if gh release view "$TAG" --repo "$GH_REPO" --json isDraft,isPrerelease,assets > "$RUNNER_TEMP/prior.json" 2>/dev/null; then
-            jq -e --arg z "$zip" --arg p "$pack" --arg m "$msi" '.isDraft == false and .isPrerelease == false and ([.assets[] | select(.state == "uploaded") | .name] | (index($z) != null and index($z + ".sha256") != null and index($p) != null and index($p + ".sha256") != null and index($m) != null and index($m + ".sha256") != null))' "$RUNNER_TEMP/prior.json"
+            jq -e --arg z "$zip" --arg p "$pack" --arg m "$msi" '.isDraft == false and .isPrerelease == false and ([.assets[] | select(.state == "uploaded") | .name] | (index($z) != null and index($z + ".sha256") != null and index($p) != null and index($p + ".sha256") != null and index($m) != null and index($m + ".sha256") != null and index("Nightweave-Setup.msi") != null and index("Nightweave-Setup.msi.sha256") != null))' "$RUNNER_TEMP/prior.json"
             echo "Verified release already exists; nothing overwritten."
           else
-            gh release create "$TAG" "$zip" "$zip.sha256" "$pack" "$pack.sha256" "$msi" "$msi.sha256" --repo "$GH_REPO" --target "$COMMIT" --title "Nightweave ${TAG#v}" --notes "Windows: run the standard Setup.msi to choose a folder and add Nightweave to Start. ZIP is optional. Future updates use verified PCK data; no custom executable installer. [Godot and third-party notices](https://github.com/$GH_REPO/tree/$TAG/Licenses)." --generate-notes
+            gh release create "$TAG" "$zip" "$zip.sha256" "$pack" "$pack.sha256" "$msi" "$msi.sha256" Nightweave-Setup.msi Nightweave-Setup.msi.sha256 --repo "$GH_REPO" --target "$COMMIT" --title "Nightweave ${TAG#v}" --notes "Windows: run the standard Setup.msi to choose a folder and add Nightweave to Start. ZIP is optional. Future updates use verified PCK data; no custom executable installer. [Godot and third-party notices](https://github.com/$GH_REPO/tree/$TAG/Licenses)." --generate-notes
           fi

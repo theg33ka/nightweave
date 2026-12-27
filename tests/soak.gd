@@ -42,7 +42,7 @@ func _initialize()->void:
 	for n in 180:
 		tail.set_input(1,Vector2.RIGHT,Vector2.RIGHT,true,false);tail.set_input(3,Vector2.RIGHT,Vector2.RIGHT,true,false);tail.step(.1)
 		peak=Vector3i(maxi(peak.x,tail.mobs.size()),maxi(peak.y,tail.shots.size()),maxi(peak.z,tail.gems.size()))
-		if tail.hazards.size()>10:quit(6);return
+		if tail.hazards.size()>tail.artillery_hazard_limit():quit(6);return
 	if elapsed<3600 or max_level<3 or kills<500 or peak.x>116 or peak.y>142 or peak.z>90 or tail.t<=3600.:quit(6);return
 	print("SOAK PASS simulated=",roundi(elapsed)," defeated_runs=",losses," kills=",kills," max_lv=",max_level," peaks=",peak," runtime_ms=",Time.get_ticks_msec()-start," save_load=ok late_spawn=ok")
 	quit()

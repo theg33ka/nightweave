@@ -49,7 +49,7 @@ def build(editor, output, tag, wix=None):
     payload.mkdir()
     prefix = [editor, "--headless", "--path", ROOT]
     run(prefix + ["--import"], 600)
-    for script in ("release_updates_qa.gd", "encounter_rules_qa.gd", "r7_class_qa.gd", "r7_gameplay_qa.gd", "r8_identity_qa.gd", "r9_qa.gd", "r9_description_qa.gd", "r10_qa.gd", "r11_motion_qa.gd", "sfx_r5_qa.gd"):
+    for script in ("release_updates_qa.gd", "encounter_rules_qa.gd", "artillery_balance_qa.gd", "r7_class_qa.gd", "r7_gameplay_qa.gd", "r8_identity_qa.gd", "r9_qa.gd", "r9_description_qa.gd", "r10_qa.gd", "r11_motion_qa.gd", "sfx_r5_qa.gd"):
         run(prefix + ["--script", f"res://tests/{script}"])
     exe = payload / GAME_EXE
     run(prefix + ["--export-release", "Windows Desktop", exe], 600)
@@ -76,9 +76,12 @@ def build(editor, output, tag, wix=None):
     (boot / "base.json").write_text(json.dumps({"version": tag[1:], "size": versioned_pack.stat().st_size, "sha256": digest}), encoding="utf-8")
     config = (ROOT / "project.godot").read_text(encoding="utf-8-sig")
     config = config.replace('run/main_scene="res://main.tscn"', 'run/main_scene="res://nw_bootstrap/start.tscn"')
-    config = re.sub(r'^config/icon=.*\n', '', config, flags=re.M)
+    art = stage / "art"
+    art.mkdir()
+    for name in ("mark.svg", "nightweave.ico"):
+        shutil.copyfile(ROOT / "art" / name, art / name)
     (stage / "project.godot").write_text(config, encoding="utf-8")
-    preset = (ROOT / "export_presets.cfg").read_text(encoding="utf-8-sig").replace('include_filter=""','include_filter="*.json"')
+    preset = (ROOT / "export_presets.cfg").read_text(encoding="utf-8-sig").replace('include_filter="*.ico"','include_filter="*.ico,*.json"')
     (stage / "export_presets.cfg").write_text(preset, encoding="utf-8")
     portable = output / "portable"
     portable.mkdir()

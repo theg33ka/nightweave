@@ -1,1 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 64 64"><path d="M32 2 58 15 62 40 44 60 20 60 2 40 6 15Z" fill="#11101d"/><path d="M32 48C31 33 15 31 9 14C20 16 27 20 32 28C38 20 46 16 56 14C50 30 35 33 32 48Z" fill="#9ce4ce"/><path d="M12 32 24 35 32 51 25 46 15 43 22 41Z" fill="#c2766b"/><path d="M52 32 40 35 32 51 39 46 49 43 42 41Z" fill="#c2766b"/><path d="M32 8 35 14 32 21 29 14Z" fill="#ecbd78"/><path d="M29 53 32 50 35 53 32 58Z" fill="#ecbd78"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#29384c"/><stop offset="1" stop-color="#100e1b"/>
+    </linearGradient>
+    <linearGradient id="moon" x1="0" y1="0" x2="0.85" y2="1">
+      <stop stop-color="#e4f9e9"/><stop offset="1" stop-color="#79c9ba"/>
+    </linearGradient>
+    <linearGradient id="thread" x1="0" y1="0" x2="0.9" y2="1">
+      <stop stop-color="#f9d496"/><stop offset="1" stop-color="#b96e6c"/>
+    </linearGradient>
+  </defs>
+  <path d="M128 8 222 62 242 158 192 226 128 248 64 226 14 158 34 62Z" fill="#10111d" stroke="#c89f75" stroke-width="5"/>
+  <path d="M128 17 215 68 233 156 185 219 128 239 71 219 23 156 41 68Z" fill="url(#night)"/>
+  <path d="M128 40 170 62 199 110 185 163 128 216 71 163 57 110 86 62Z" fill="none" stroke="#647d8e" stroke-width="3" opacity=".55"/>
+  <path d="M48 68C93 72 115 102 128 138 141 102 163 72 208 68 198 127 158 151 128 193 98 151 58 127 48 68Z" fill="#091019" stroke="#0b1420" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M48 68C92 78 116 111 128 146 140 111 164 78 208 68 192 116 152 134 128 184 104 134 64 116 48 68Z" fill="url(#moon)"/>
+  <path d="M54 132C80 128 102 142 128 177 154 142 176 128 202 132 190 165 149 172 128 206 107 172 66 165 54 132Z" fill="#0e1520" stroke="#0e1520" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M54 132C82 134 105 153 128 188 151 153 174 134 202 132 184 157 147 176 128 206 109 176 72 157 54 132Z" fill="url(#thread)"/>
+  <path d="m128 37 8 16 17 8-17 8-8 16-8-16-17-8 17-8Z" fill="#f5cb91"/>
+  <path d="m128 215 7 9-7 9-7-9Z" fill="#f5cb91"/>
+</svg>

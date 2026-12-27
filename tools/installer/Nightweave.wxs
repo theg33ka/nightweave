@@ -2,6 +2,8 @@
   <Package Name="Nightweave" Manufacturer="Nightweave" Version="$(var.Version)" UpgradeCode="{6BFA1B0F-02A3-4DF6-A4FD-E98D35F8AC61}" Scope="perUser">
     <SummaryInformation Description="Nightweave game installer" Manufacturer="Nightweave" />
     <MajorUpgrade DowngradeErrorMessage="A newer Nightweave is already installed." />
+    <Icon Id="NightweaveIcon" SourceFile="$(var.Root)\art\nightweave.ico" />
+    <Property Id="ARPPRODUCTICON" Value="NightweaveIcon" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsDir" Name="Programs">
@@ -24,7 +26,7 @@
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
       <Component Id="StartMenu" Guid="{E9E15745-A4C4-44E3-A0D2-1C335B80664F}">
-        <Shortcut Id="NightweaveStart" Name="Nightweave" Description="Play Nightweave" Target="[#GameExe]" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="NightweaveStart" Name="Nightweave" Description="Play Nightweave" Target="[#GameExe]" WorkingDirectory="INSTALLFOLDER" Icon="NightweaveIcon" IconIndex="0" />
         <RegistryValue Root="HKCU" Key="Software\Nightweave" Name="StartMenu" Value="1" Type="integer" KeyPath="yes" />
       </Component>
     </StandardDirectory>

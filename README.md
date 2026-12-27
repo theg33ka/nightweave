@@ -5,20 +5,25 @@
 
 Восемь героинь. Три стиля боя у каждой. Одна бесконечная ночь.
 
-[![Скачать Nightweave](https://img.shields.io/badge/Скачать-Windows%20x64-8de6ca?style=for-the-badge)](https://github.com/theg33ka/nightweave/releases/latest)
+[![Скачать Nightweave](https://img.shields.io/badge/Скачать-Windows%20x64-8de6ca?style=for-the-badge)](https://github.com/theg33ka/nightweave/releases/latest/download/Nightweave-Setup.msi)
 [![Релизы](https://img.shields.io/github/v/release/theg33ka/nightweave?style=for-the-badge&color=546d9c)](https://github.com/theg33ka/nightweave/releases)
 
 </div>
 
 ## Как начать
 
-1. **[Скачать установщик Nightweave 1.5.1 (MSI)](https://github.com/theg33ka/nightweave/releases/download/v1.5.1/Nightweave-v1.5.1-Setup.msi)**.
+1. **[Скачать установщик Nightweave (MSI)](https://github.com/theg33ka/nightweave/releases/latest/download/Nightweave-Setup.msi)**.
 2. Выбрать папку и установить. Nightweave появится в меню «Пуск». Установка для текущего пользователя не требует отдельного Godot или .NET.
 3. При следующем запуске игра сама проверит новую версию и загрузит только проверенный PCK (~10 МБ).
 
-[Портативный архив ZIP](https://github.com/theg33ka/nightweave/releases/download/v1.5.1/Nightweave-v1.5.1-Windows-x64.zip) тоже доступен. Для него распакуйте все файлы вместе и запустите Nightweave-Visual.exe. При желании создайте ярлык этого EXE в меню «Пуск»; MSI делает это самостоятельно. [Все свежие релизы](https://github.com/theg33ka/nightweave/releases/latest).
+[Портативный архив ZIP](https://github.com/theg33ka/nightweave/releases/download/v1.5.2/Nightweave-v1.5.2-Windows-x64.zip) тоже доступен. Для него распакуйте все файлы вместе и запустите Nightweave-Visual.exe. При желании создайте ярлык этого EXE в меню «Пуск»; MSI делает это самостоятельно. [Все свежие релизы](https://github.com/theg33ka/nightweave/releases/latest).
 
 Установщик — стандартный Windows Installer без пользовательских исполняемых действий. Самораспаковывающийся C#-установщик v1.4.0 не используется.
+
+## Новое в 1.5.2
+
+- Артиллерия: 2–3 одновременно атакующих противника в первые пять минут, до 18 к получасу; ограничены их количество на карте и дальность броска.
+- Новая иконка игры, EXE, панели задач и ярлыка Windows. Для смены значка уже установленного EXE потребуется свежий MSI или ZIP (обычное PCK-обновление не заменяет EXE).
 
 ## Новое в 1.5.1
 

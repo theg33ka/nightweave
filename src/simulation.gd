@@ -14,6 +14,7 @@ const CARDS=Upgrades.COMMON
 # Simulation kinds 0..5 retain their existing meaning. 6 = grave
 # guardian, 7 = flutter wisp. Frame ID 6 remains the sicklewing tell;
 # guardian and wisp use frame IDs 7/8 respectively.
+const TOLLKEEPER:=5
 const GRAVE_GUARDIAN:=6
 const FLUTTER_WISP:=7
 const MOB_HP=[11.,7.,37.,170.,47.,84.,95.,8.5]
@@ -255,6 +256,42 @@ func drop_fx(p:Vector2,kind:int,life:float=0.25) -> void:
 func pressure()->float:
 	return .24*smoothstep(45.,300.,t)+.34*smoothstep(300.,660.,t)+.42*smoothstep(660.,1260.,t)
 
+# Artillery has its own difficulty curve. The general pressure reaches its
+# ceiling before 30 minutes, so extend it smoothly through the late game.
+func artillery_stage()->float:
+	return smoothstep(300.,1800.,t)
+
+func artillery_shooter_limit()->int:
+	return 2+int(t>=120.)+roundi(15.*artillery_stage())
+
+func artillery_spawn_limit()->int:
+	return artillery_shooter_limit()+1+int(t>=900.)
+
+func artillery_range()->float:
+	return lerpf(320.,520.,artillery_stage())
+
+func artillery_hazard_limit()->int:
+	# Separate ring and caster budgets: late double volleys may add rings,
+	# but may not displace the cap on simultaneous distinct attackers.
+	return artillery_shooter_limit()+roundi(6.*artillery_stage())
+
+func artillery_count()->int:
+	var count:=0
+	for m in mobs.values():
+		if int(m.k)==TOLLKEEPER:count+=1
+	return count
+
+func artillery_can_cast(source:int)->bool:
+	var active:Dictionary={}
+	for h in hazards:
+		var owner:=int(h.get("caster",-1))
+		if owner==source:return false
+		if owner>=0:active[owner]=true
+	return active.size()<artillery_shooter_limit() and hazards.size()<artillery_hazard_limit()
+
+func artillery_mark(origin:Vector2,at:Vector2,radius:float,age:float,amount:float,source:int)->bool:
+	return _mark_ground(origin+(at-origin).limit_length(artillery_range()),radius,age,amount,false,origin,source)
+
 func spawn(near:Vector2,kind:int=-1,bearing:float=-999.) -> void:
 	if mobs.size()>=MOB_LIMIT:return
 	var stage:=pressure()
@@ -269,13 +306,16 @@ func spawn(near:Vector2,kind:int=-1,bearing:float=-999.) -> void:
 		var guardians:float=0.0 if t<80. else (.065+.03*stage)*mixed
 		# Wisp is dangerous if ignored but fragile; the slow guardian
 		# absorbs space, not health through an invisible modifier.
-		var throwers:float=0. if t<75. else (.055+.11*smoothstep(120.,600.,t))*mixed
-		if r<throwers:k=5
+		var throwers:float=0. if t<75. else lerpf(.045,.19,artillery_stage())*mixed
+		if artillery_count()>=artillery_spawn_limit():throwers=0.
+		if r<throwers:k=TOLLKEEPER
 		elif r<throwers+wisps:k=FLUTTER_WISP
 		elif r<throwers+wisps+guardians:k=GRAVE_GUARDIAN
 		elif r<throwers+wisps+guardians+cutters:k=4
 		elif r<throwers+wisps+guardians+cutters+.25:k=1
 		else:k=2 if t>24. and r>.89-.11*stage else 0
+	# Explicit formation spawns must respect the same population limit.
+	if k==TOLLKEEPER and artillery_count()>=artillery_spawn_limit():return
 	var unit:=Vector2.from_angle(rng.randf()*TAU if bearing< -900. else bearing)
 	var dist:=rng.randf_range(235.,380.) if t<2. else rng.randf_range(365.,495.)
 	var pos:=near+unit*dist
@@ -288,12 +328,12 @@ func spawn(near:Vector2,kind:int=-1,bearing:float=-999.) -> void:
 	var hp_mult:=1.+.18*sqrt(t/60.)+.95*stage+1.15*smoothstep(220.,650.,t)+minf(.55,.009*maxf(0.,lv-4))+4.4*smoothstep(720.,1390.,t)+.38*maxf(0.,(t-1350.)/60.)
 	var hp:=float(MOB_HP[k])*hp_mult
 	var id:=guid()
-	mobs[id]={"p":pos,"k":k,"hp":hp,"max":hp,"speed":float(MOB_SPEED[k])*rng.randf_range(.91,1.10)*(1.+.18*stage+.44*smoothstep(780.,1390.,t)),"f":unit.angle(),"bite":.4,"offset":rng.randf()*TAU,"vel":Vector2.ZERO,"chant":rng.randf_range(2.,4.)}
+	mobs[id]={"id":id,"p":pos,"k":k,"hp":hp,"max":hp,"speed":float(MOB_SPEED[k])*rng.randf_range(.91,1.10)*(1.+.18*stage+.44*smoothstep(780.,1390.,t)),"f":unit.angle(),"bite":.4,"offset":rng.randf()*TAU,"vel":Vector2.ZERO,"chant":rng.randf_range(2.,4.)}
 	if k==4:
 		var m:Dictionary=mobs[id]
 		m.side=1. if id%2==0 else -1.;m.phase=0;m.timer=rng.randf_range(.82,1.32);m.heading=unit
-	elif k==5:
-		mobs[id].chant=rng.randf_range(.60,.95)
+	elif k==TOLLKEEPER:
+		mobs[id].chant=rng.randf_range(.9,1.8)
 
 func paced_spawn()->void:
 	var group:Array=[]
@@ -331,31 +371,30 @@ func reinforce()->void:
 		elif t>=95. and j==1 and pack_number%2==1:pack_kind=GRAVE_GUARDIAN
 		spawn(pivot,pack_kind,angle)
 	if t>=95.:
-		var bells:=0
-		for m in mobs.values():
-			if m.k==5:bells+=1
-		var limit:=2+int(t>=240.)+int(group.size()>1 and t>=320.)+int(t>=720.)+int(t>=1000.)
-		if bells<limit:spawn(pivot,5,axis+(.56 if t>=290. and leader.moving else PI*.76))
-		if t>=550. and bells+1<limit:spawn(group[(pack_number+1)%group.size()].p,5,axis-PI*.54)
+		if artillery_count()<artillery_spawn_limit():spawn(pivot,TOLLKEEPER,axis+(.56 if t>=290. and leader.moving else PI*.76))
+		if t>=550. and artillery_count()<artillery_spawn_limit():spawn(group[(pack_number+1)%group.size()].p,TOLLKEEPER,axis-PI*.54)
 	pack_number+=1
 	pack_cd=rng.randf_range(24.,30.)-14.*stage
 
-func _mark_ground(at:Vector2,radius:float,age:float,amount:float,echo:bool=false,origin:Variant=null)->void:
-	if hazards.size()>=10:return
+func _mark_ground(at:Vector2,radius:float,age:float,amount:float,echo:bool=false,origin:Variant=null,caster:int=-1)->bool:
+	if hazards.size()>=artillery_hazard_limit():return false
 	# Keep overlapping near-simultaneous warning rings intelligible.
 	for h in hazards:
-		if absf(float(h.age)-age)<.38 and Vector2(h.p).distance_squared_to(at)<24.*24.:return
-	hazards.append({"p":at,"age":age,"r":radius,"amount":amount,"echo":false,"origin":at if origin==null else Vector2(origin),"thrown":origin!=null})
+		if absf(float(h.age)-age)<lerpf(.38,.15,artillery_stage()) and Vector2(h.p).distance_squared_to(at)<pow(lerpf(24.,12.,artillery_stage()),2.):return false
+	hazards.append({"p":at,"age":age,"r":radius,"amount":amount,"echo":false,"origin":at if origin==null else Vector2(origin),"thrown":origin!=null,"caster":caster})
+	return true
 
 # k4 curves on approach, stops and commits to a single direction. k5 hovers
 # behind the front line and lays a delayed circle; stepping aside beats it.
 func special_motion(m:Dictionary,delta:Vector2,target:Dictionary,dt:float)->Vector2:
 	var dir:=delta.normalized()
 	var dist:=delta.length()
-	if m.k==5:
-		if dist<545.:
+	if m.k==TOLLKEEPER:
+		var reach:=artillery_range()
+		var caster:=int(m.id)
+		if dist<=reach:
 			m.chant-=dt
-			if m.chant<=0.:
+			if m.chant<=0. and artillery_can_cast(caster):
 				var marker:Vector2=Vector2(m.p)+delta
 				# Later bells sometimes anticipate a lane rather than chasing the
 				# player with a spell. The visible ring NEVER tracks after placement.
@@ -364,18 +403,22 @@ func special_motion(m:Dictionary,delta:Vector2,target:Dictionary,dt:float)->Vect
 					if v.length_squared()>64. and rng.randf()<.46+.43*pressure():
 						var sweep:float=[-.28,0.,.28][rng.randi_range(0,2)]
 						marker+=v.rotated(sweep)*rng.randf_range(1.34,1.58)
+				# At high pressure, spread impacts around the lane rather than
+				# piling indistinguishable warnings on one exact coordinate.
+				marker+=Vector2.from_angle(float(m.offset))*rng.randf_range(14.,86.)*artillery_stage() if t>300. else Vector2.ZERO
 				var toll:=smoothstep(250.,1230.,t)
-				_mark_ground(marker,42.+23.*toll,0.,14.+33.*toll,false,Vector2(m.p))
+				var launched:=artillery_mark(Vector2(m.p),marker,42.+23.*toll,0.,14.+33.*toll,caster)
 				# Late chimes sometimes create a second delayed overlapping
 				# arc, leaving the opposite lane open to an observant runner.
-				if t>=780. and hazards.size()<8 and rng.randf()<.65*smoothstep(780.,1230.,t):
+				if launched and t>=780. and hazards.size()<artillery_shooter_limit() and rng.randf()<.65*smoothstep(780.,1230.,t):
 					var ray:=Vector2(target.get("travel_v",Vector2.ZERO)).normalized()
 					if ray.is_zero_approx():ray=dir
 					var sign_f:=1. if int(m.get("offset",0.))%2==0 else -1.
-					_mark_ground(marker+ray.orthogonal()*sign_f*86.,48.+10.*toll,-.28,10.+28.*toll,false,Vector2(m.p))
-				m.chant=rng.randf_range(3.3,4.4)*(1.-.43*smoothstep(135.,680.,t))
+					artillery_mark(Vector2(m.p),marker+ray.orthogonal()*sign_f*86.,48.+10.*toll,-.28,10.+28.*toll,caster)
+				m.chant=rng.randf_range(3.3,4.4)*(1.-.43*smoothstep(135.,680.,t)) if launched else rng.randf_range(.12,.28)
+			elif m.chant<=0.:m.chant=rng.randf_range(.12,.28)
 		var side:=1. if sin(float(m.offset))>=0 else -1.
-		var radial:=clampf((dist-346.)/70.,-.72,1.)
+		var radial:=clampf((dist-reach*.67)/70.,-.72,1.)
 		return (dir*radial+dir.orthogonal()*.30*side).limit_length(1.)*float(m.speed)
 	if m.k==FLUTTER_WISP:
 		# Brief side-to-side flight, easy to read and fragile to interception.
@@ -676,11 +719,12 @@ func step(dt:float) -> void:
 		var dir:=delta.normalized()
 		if m.k==3:
 			m.chant-=dt
-			if m.chant<=0 and delta.length_squared()<500.*500. and hazards.size()<10:
-				m.chant=3.0
-				_mark_ground(Vector2(target.p),51.,0.,16.+20.*pressure(),false,Vector2(m.p))
-				if elite_kills>=2:
-					_mark_ground(Vector2(target.p)+Vector2.from_angle(m.offset+t)*65.,47.,-.22,16.+15.*pressure(),false,Vector2(m.p))
+			if m.chant<=0. and Vector2(m.p).distance_squared_to(target.p)<=pow(artillery_range(),2.):
+				if artillery_can_cast(int(mid)) and artillery_mark(Vector2(m.p),Vector2(target.p),51.,0.,16.+20.*pressure(),int(mid)):
+					m.chant=3.0
+					if elite_kills>=2 and hazards.size()<artillery_shooter_limit():
+						artillery_mark(Vector2(m.p),Vector2(target.p)+Vector2.from_angle(m.offset+t)*65.,47.,-.22,16.+15.*pressure(),int(mid))
+				else:m.chant=rng.randf_range(.12,.28)
 		if m.k==1:dir=dir.rotated(sin(t*3.2+m.offset)*.43)
 		var walk:=dir*float(m.speed)
 		if int(m.k)>=4:
