@@ -6,6 +6,7 @@ signal status_changed
 
 const MANUAL := 1
 const FOCUS := 2
+const INVENTORY := 4
 const RESUME_MS := 5000
 
 var _active := false
@@ -23,6 +24,7 @@ var _deadline := 0
 var _rows: Array = []
 var _lost_server := false
 var _blurred := false
+var _upgrade_requested := false
 
 func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS
@@ -65,6 +67,7 @@ func end_session() -> void:
     _active = false
     _lost_server = false
     _local_mask = 0
+    _upgrade_requested = false
     _seq = 0
     _ack = -1
     _token = 0
@@ -87,6 +90,20 @@ func set_manual(value: bool) -> void:
 func set_focus_blocked(value: bool) -> void:
     _set_reason(FOCUS, value)
 
+func set_inventory(value: bool) -> void:
+    _set_reason(INVENTORY, value)
+
+# Only the authority decides when a level-selection is pending.
+func set_upgrade(value: bool) -> void:
+    if not _active or not _authority() or _upgrade_requested == value:
+        return
+    _upgrade_requested = value
+    _reconcile()
+    _publish()
+
+func permits_selection() -> bool:
+    return _active and _phase in ["live", "upgrade", "inventory"]
+
 func _set_reason(bit: int, value: bool) -> void:
     if not _active:
         return
@@ -102,7 +119,7 @@ func _input(event: InputEvent) -> void:
     if not _active or not event is InputEventKey:
         return
     var key := event as InputEventKey
-    if key.keycode == KEY_ESCAPE and key.pressed and not key.echo:
+    if key.keycode == KEY_ESCAPE and key.pressed and not key.echo and _phase not in ["upgrade", "inventory"]:
         set_manual((_local_mask & MANUAL) == 0)
         get_viewport().set_input_as_handled()
 
@@ -128,7 +145,9 @@ func get_status() -> Dictionary:
     var phase := _phase
     var blockers := _rows.duplicate(true)
     if _active and _local_mask != 0:
-        phase = "paused"
+        if phase != "upgrade":
+            if (_local_mask & (MANUAL | FOCUS)) != 0: phase = "paused"
+            elif phase not in ["paused", "countdown"]: phase = "inventory"
         # Until the confirmation arrives, show the player's own actual reason.
         var local_id := _local_id()
         for i in range(blockers.size() - 1, -1, -1):
@@ -136,13 +155,13 @@ func get_status() -> Dictionary:
                 blockers.remove_at(i)
         blockers.append(_row(local_id, _local_mask))
     elif _active and (_lost_server or (not _authority() and _ack < _seq)):
-        phase = "paused"
+        if phase not in ["upgrade", "inventory"]: phase = "paused"
     return {"phase": phase, "seconds": _seconds if phase == "countdown" else 0,
             "blockers": blockers, "local_manual": (_local_mask & MANUAL) != 0,
-            "focus_blocked": (_local_mask & FOCUS) != 0, "disconnected": _lost_server}
+            "focus_blocked": (_local_mask & FOCUS) != 0, "local_inventory": (_local_mask & INVENTORY) != 0, "disconnected": _lost_server}
 
 func _row(peer: int, mask: int) -> Dictionary:
-    return {"peer": peer, "manual": (mask & MANUAL) != 0, "focus": (mask & FOCUS) != 0}
+    return {"peer": peer, "manual": (mask & MANUAL) != 0, "focus": (mask & FOCUS) != 0, "inventory": (mask & INVENTORY) != 0}
 
 func _authority() -> bool:
     return not multiplayer.has_multiplayer_peer() or multiplayer.is_server()
@@ -173,7 +192,7 @@ func _intent(token: int, seq: int, mask: int) -> void:
     if not _active or not _authority():
         return
     var id := multiplayer.get_remote_sender_id()
-    if id <= 1 or not id in multiplayer.get_peers() or token <= 0 or seq < 0 or mask < 0 or mask > 3:
+    if id <= 1 or not id in multiplayer.get_peers() or token <= 0 or seq < 0 or mask < 0 or mask > 7:
         return
     if _tokens.get(id, -1) != token:
         _tokens[id] = token
@@ -202,18 +221,39 @@ func _server_left() -> void:
 
 func _reconcile() -> void:
     _rows = []
+    var ordinary := false
+    var inventory := false
+    var focus := false
     for id: int in _masks:
         var mask: int = _masks[id]
         if mask != 0:
             _rows.append(_row(id, mask))
-    if not _rows.is_empty():
+            ordinary = ordinary or (mask & (MANUAL | FOCUS)) != 0
+            inventory = inventory or (mask & INVENTORY) != 0
+            focus = focus or (mask & FOCUS) != 0
+    # Upgrade waiting owns its own screen. If a friend minimizes while
+    # choosing, keep waiting on this screen even after the last choice until
+    # everyone is present and their inventory is closed.
+    if _upgrade_requested or (_phase == "upgrade" and (focus or inventory)):
+        _phase = "upgrade"
+        _deadline = 0
+        _seconds = 0
+    elif ordinary:
         _phase = "paused"
+        _deadline = 0
+        _seconds = 0
+    elif inventory:
+        _phase = "inventory"
         _deadline = 0
         _seconds = 0
     elif _phase == "paused":
         _phase = "countdown"
         _deadline = Time.get_ticks_msec() + RESUME_MS
         _seconds = 5
+    elif _phase in ["upgrade", "inventory"]:
+        _phase = "live"
+        _deadline = 0
+        _seconds = 0
 
 func _tick_countdown(now: int) -> void:
     var remain := _deadline - now

@@ -9,7 +9,7 @@ const Kits=preload("res://src/loadouts.gd")
 const KitCombat=preload("res://src/kit_combat.gd")
 const Upgrades=preload("res://src/upgrades.gd")
 const Traits=preload("res://src/class_traits.gd")
-const MILESTONES=[5,12,22]
+const MILESTONES=[5]
 const CARDS=Upgrades.COMMON
 # Simulation kinds 0..5 retain their existing meaning. 6 = grave
 # guardian, 7 = flutter wisp. Frame ID 6 remains the sicklewing tell;
@@ -91,17 +91,23 @@ func add_player(id:int,role:int,slot:int=0,weapon:int=-1) -> void:
 	else:
 		p.pending = lv-1
 		if p.pending>0:offers(p)
+	unlock_support(p)
 	unlock_forms(p)
 	# Persisted explicit auto-choice also applies to the restored credit
 	# balance, including exact R6 rank reallocation. Manual stays manual.
 	if p.autoup:set_autoup(id,true)
+
+func unlock_support(p:Dictionary)->void:
+	var first:=Upgrades.TRAIT_START+2*int(p.role)
+	if lv>=3:p.ranks[first]=maxi(int(p.ranks[first]),mini(3,1+int((lv-3)/9)))
+	if lv>=9:p.ranks[first+1]=maxi(int(p.ranks[first+1]),mini(3,1+int((lv-9)/9)))
 
 func unlock_forms(p:Dictionary)->void:
 	var n:=0
 	for milestone in MILESTONES:
 		if lv>=milestone:n+=1
 	p.evolve=[]
-	if n<=int(p.form):return
+	if n<=int(p.form) or int(p.form_mask)!=0:return
 	for i in range(3):
 		if (int(p.form_mask)&(1<<i))==0:p.evolve.append(i)
 	if p.autoup:
@@ -109,7 +115,7 @@ func unlock_forms(p:Dictionary)->void:
 		var selected:int=prefer if p.evolve.has(prefer) else int(p.evolve[0])
 		apply_form(p,selected)
 func apply_form(p:Dictionary,index:int)->void:
-	if index<0 or index>2 or not p.evolve.has(index):return
+	if index<0 or index>2 or int(p.form_mask)!=0 or not p.evolve.has(index):return
 	p.form_mask=int(p.form_mask)|(1<<index)
 	p.form+=1;p.form_age=0.;p.form_recent=index
 	p.hero["just_unlocked"]=p.form
@@ -132,7 +138,7 @@ func set_input(id:int,move:Vector2,aim:Vector2,auto_aim:bool,fire:bool) -> void:
 # Exactly one offered set is held per owner; additional earned levels are
 # scalar credits, not rerolls or allocated menu instances.
 func upgrade_waiting()->bool:
-	return false
+	return selection_pending()
 
 func selection_pending()->bool:
 	if defeated:return false
@@ -144,7 +150,8 @@ func offers(p:Dictionary)->void:
 	var general:Array=[]
 	var personal:Array=[]
 	for i in Upgrades.COUNT:
-		if i==Upgrades.TRANSFORM:continue
+		if i==Upgrades.TRANSFORM or i>=Upgrades.TRAIT_START:continue
+		if not Upgrades.SHARED_PASSIVE.has(i) and i not in [14,15] and lv<7:continue
 		if not Upgrades.eligible(i,p):continue
 		if Upgrades.is_personal(i):personal.append(i)
 		else:general.append(i)
@@ -177,14 +184,9 @@ func offers(p:Dictionary)->void:
 	p.cards=picked
 	if picked.is_empty():p.pending=0;p.migration_credits=0 # exhausted legal pool cannot deadlock
 	p.card_rarity=[]
-	var transformed:=false
 	for i in picked.size():
 		var rarity:=0 if int(p.get("migration_credits",0))>0 else Upgrades.roll_rarity(rng)
 		p.card_rarity.append(rarity)
-		# Only a legendary slot can become a one-time transformative personal card.
-		if rarity==3 and not transformed and p.ranks[Upgrades.TRANSFORM]==0 and rng.randf()<.35:
-			p.cards[i]=Upgrades.TRANSFORM
-			transformed=true
 	p.offer_seq=int(p.get("offer_seq",0))+1
 
 func rollable(id:int)->int:
@@ -237,6 +239,7 @@ func gain(amt:float) -> void:
 		sound_cues[3]+=1
 		for id in players:
 			var p=players[id]
+			unlock_support(p)
 			unlock_forms(p)
 			p.pending+=1
 			if p.cards.is_empty():offers(p)
@@ -603,49 +606,28 @@ func update_player(id:int,dt:float) -> void:
 	p.p+=movement
 	Traits.tick(self,p,id,dt,movement)
 	run_perks(p,dt,movement.length())
-	KitCombat.tick(self,p,id,dt)
-	p.cd-=dt
-	p.batcd-=dt
-	p.lancecd-=dt
-	p.orbcd-=dt
-	p.pulsecd-=dt
-	Powers.advance(self,p,id,dt,p.f,input)
+	p.batcd-=dt;p.lancecd-=dt;p.orbcd-=dt;p.pulsecd-=dt
 	var firing:bool=input.auto or input.fire
 	var aim:Vector2=input.a
-	if not firing:
-		if aim.length_squared()>.01:p.f=aim
-		return
-	if minf(p.cd,minf(p.batcd,minf(p.orbcd,p.lancecd)))>0.:return
-	var near=nearest(p.p) if input.auto else {}
-	var reach:=Kits.reach(int(p.role),int(p.weapon))
-	if input.auto and (near.is_empty() or Vector2(p.p).distance_squared_to(near.p)>pow(maxf(425.,reach),2.)):return
-	var in_primary_range:bool=not input.auto or (not near.is_empty() and Vector2(p.p).distance_squared_to(near.p)<=reach*reach)
+	var near:Dictionary=nearest(p.p) if input.auto else {}
 	if not near.is_empty():aim=(Vector2(near.p)-Vector2(p.p)).normalized()
 	if aim.length_squared()<.01:aim=p.f
 	p.f=aim
+	var cast_before:=int(p.get("cast_serial",0))
+	Powers.advance(self,p,id,dt,aim,input)
+	p.reloading=Powers.remaining(p);p.clip=0 if p.reloading>0.01 else 1
 	var power:=Upgrades.primary_power(lv,rank)
-	if rank[24]>0 and p.hp<p.maxhp*.35:power*=1.+.12*rank[24]
 	var pace:=Upgrades.cadence(rank)
-	if p.cd<=0 and p.reloading<=0. and in_primary_range:
-		p.clip-=1
-		p.fired+=1
-		if p.action_age>=.37:p.action_age=0.
-		if p.clip==0:p.reloading=Kits.recovery(int(p.role),int(p.weapon))/pace
-		var count:=mini(4,1+int(rank[0]))
-		var shot_power:=power
-		if rank[19]>0 and rng.randf()<minf(.35,.07*rank[19]):
-			shot_power*=1.7
-			drop_fx(p.p,2,.19)
-		KitCombat.attack(self,p,id,aim,shot_power,count)
-		sound_cues[0]+=1
+	if int(p.get("cast_serial",0))!=cast_before:
+		p.fired+=1;sound_cues[0]+=1
 		if rank[9]>0 and int(p.fired)%4==0:
-			var sid:=shot(p.p,aim,3,shot_power*(1.35+.095*rank[9]),id,int(p.role))
+			var sid:=shot(p.p,aim,3,power*(1.35+.095*rank[9]),id,int(p.role))
 			if sid>=0 and Upgrades.linked(rank,6):shots[sid].pierce+=1
 		if rank[16]>0 and int(p.fired)%maxi(2,5-int(rank[16]))==0:
-			for i in 3:shot(p.p,aim.rotated((i-1)*.32),Kits.projectile(int(p.role),int(p.weapon)),shot_power*.58,id,int(p.role))
-		if rank[22]>0 and int(p.fired)%maxi(3,6-int(rank[22]))==0:
-			shot(p.p,aim.rotated(.23),1,shot_power*.78,id,int(p.role))
-		p.cd=Kits.interval(int(p.role),int(p.weapon))/pace
+			for i in 3:shot(p.p,aim.rotated((i-1)*.32),Kits.projectile(int(p.role),int(p.weapon)),power*.58,id,int(p.role))
+		if rank[22]>0 and int(p.fired)%maxi(3,6-int(rank[22]))==0:shot(p.p,aim.rotated(.23),1,power*.78,id,int(p.role))
+	if not firing:return
+	if input.auto and near.is_empty():return
 	if p.batcd<=0:
 		if rank[1]>0:
 			for i in range(mini(3,rank[1])):shot(p.p,aim.rotated(rng.randf_range(-.7,.7)),1,power*.85+rank[1]*2.,id,int(p.role))
@@ -818,19 +800,29 @@ func _attached_fx(p:Dictionary,id:int)->Dictionary:
 	if p.ranks[18]>0:result["orbits"]=mini(3,int(p.ranks[18]))
 	if not p.mines.is_empty():result["mines"]=p.mines.duplicate(true)
 	if not p.kit_decoys.is_empty():result["decoys"]=p.kit_decoys.duplicate(true)
+	if int(p.role)==5 and float(h.get("stage",0.))>0.:
+		result["decoys"]=[]
+		for c in h.copies:result.decoys.append({"p":c,"left":h.stage})
 	if int(p.role)==6:
 		var waves:Array=[]
 		for w in h.get("broadcast",[]):
 			if float(w.age)<0.:continue
-			waves.append({"anchor":int(w.get("anchor",-1)),"c":Vector2(w.c),"age":float(w.age),"face":float(w.face),"scan":Powers.form(p,3),"reach":262.+12.*Powers.rank(p,14),"radius":141.+8.*Powers.rank(p,14),"width":2.5*Powers.rank(p,15)})
+			waves.append({"anchor":int(w.get("anchor",-1)),"c":Vector2(w.c),"age":float(w.age),"face":float(w.face),"scan":Powers.form(p,3),"reach":Kits.reach(int(p.role),int(p.weapon))*1.6+12.*Powers.rank(p,14),"radius":Kits.radius(int(p.role),int(p.weapon))-16.+8.*Powers.rank(p,14),"duration":float(w.get("duration",.75)),"width":2.5*Powers.rank(p,15)})
 		result["radio"]=waves
 	if int(p.role)==3:
 		var crests:Array=[]
 		for w in h.get("waves",[]):
-			crests.append({"p":Vector2(w.p),"dir":Vector2(w.get("dir",Vector2.RIGHT)),"slot":int(w.get("slot",0)),"born":float(w.get("born",0.)),"width":3.*Powers.rank(p,15)})
+			crests.append({"p":Vector2(w.p),"dir":Vector2(w.get("dir",Vector2.RIGHT)),"slot":int(w.get("slot",0)),"born":float(w.get("born",0.)),"width":Kits.radius(int(p.role),int(p.weapon))-24.+3.*Powers.rank(p,15)})
 		result["tide"]=crests
 	if int(p.role)==2 and float(h.get("left",0.))>0.:
-		result["gravity"]={"centers":h.wells.duplicate(),"phase":float(h.phase),"left":float(h.left),"radius":83.+5.*Powers.rank(p,14)}
+		result["gravity"]={"centers":h.wells.duplicate(),"phase":float(h.phase),"left":float(h.left),"radius":Kits.radius(int(p.role),int(p.weapon))+5.*Powers.rank(p,14),"duration":float(h.get("duration",2.))}
+	if int(p.role)==4 and float(h.get("contract",0.))>0. and mobs.has(int(h.get("victim",-1))):
+		result["curse"]={"p":mobs[int(h.victim)].p,"left":float(h.contract)}
+	if int(p.role)==7 and h.has("star_pending"):
+		var pending:Dictionary=h.star_pending
+		var d:=Vector2(pending.dir)
+		if mobs.has(int(pending.get("target",-1))):d=Powers.dir_of(p.p,mobs[int(pending.target)].p,d)
+		result["star"]={"dir":d,"left":float(pending.left),"reach":Kits.reach(7,int(p.weapon))+25.*Powers.rank(p,14)}
 	if int(p.role)==0:
 		var wards:Array=[]
 		if h.get("ward",false):wards.append({"anchor":id,"c":p.p,"radius":39. if p.ranks[26]>0 else 21.})
@@ -842,6 +834,46 @@ func _attached_fx(p:Dictionary,id:int)->Dictionary:
 					break
 			wards.append({"anchor":anchor,"c":Vector2(h.get("post",p.p)),"radius":19.})
 		result["ward"]=wards
+	return result
+
+# Cooldowns are gameplay time, authoritatively frozen with the rest of the
+# simulation. Trigger-based abilities are marked explicitly, not fake seconds.
+func ability_timers(p:Dictionary)->Dictionary:
+	var role:=int(p.role);var arm:=int(p.weapon);var r:Array=p.ranks
+	var h:Dictionary=p.hero;var c:Dictionary=p.class_state
+	var base:=Upgrades.signature_cycle(role,arm,int(p.form_mask),r)
+	var result:Dictionary={-1:[Powers.remaining(p),base,""]}
+	if role==7 and h.has("star_pending"):result[-1]=[float(h.star_pending.left),Kits.duration(role,arm),"заряд"]
+	if role==0:result[-2]=[0. if h.get("ward",false) else maxf(0.,float(h.get("guard_cd",0.))),5.8/Upgrades.signature_frequency(r),""]
+	var a:=Upgrades.TRAIT_START+role*2
+	var value:=maxf(0.,float(c.get("cd",0.)))
+	var duration:=float([5.8,3.7-.28*r[a],4.2-.25*r[a],1.,2.8,1.,3.7-.25*r[a],4.6-.28*r[a]][role])
+	var trigger:="путь" if role in [3,5] else ("щит" if role==0 else "")
+	result[a]=[value,duration,trigger] if r[a]>0 else [1.,1.,"ур. 3"]
+	if role==5:result[a+1]=[maxf(0.,float(c.guard_cd)),10.-1.5*maxi(1,int(r[a+1])),""] if r[a+1]>0 else [1.,1.,"ур. 9"]
+	else:result[a+1]=[value,duration,trigger] if r[a+1]>0 else [1.,1.,"ур. 9"]
+	for card in Upgrades.CLASS_ACTIVE[role]:
+		if r[card]<=0:continue
+		var left:=0.;var period:=1.;var caption:=""
+		match int(card):
+			1:left=p.batcd;period=1.6/Upgrades.cadence(r)
+			2:left=p.pulsecd;period=3./Upgrades.cadence(r)
+			3:left=p.orbcd;period=2.4/Upgrades.cadence(r)
+			4:left=p.lancecd;period=1.8/Upgrades.cadence(r)
+			10:left=p.healcd;period=Upgrades.homing_heal_period(r)
+			11:left=harvest_cd;period=maxf(5.,14./(1.+r[11]*.17))
+			17:left=float(p.get("blink_cd",0.));period=8.-.6*r[17]
+			18:left=float(p.get("orbit_cd",0.));period=.22
+			21:left=float(p.get("burst_cd",0.));period=.65
+			25:left=float(p.get("mine_cd",0.));period=3.6
+			8:caption="шанс"
+			9:caption="%d удар."%(4-int(p.fired)%4)
+			16:
+				var n:=maxi(2,5-int(r[16]));caption="%d удар."%(n-int(p.fired)%n)
+			22:
+				var n:=maxi(3,6-int(r[22]));caption="%d удар."%(n-int(p.fired)%n)
+			23:caption="путь"
+		result[card]=[maxf(0.,left),maxf(.01,period),caption]
 	return result
 
 func frame() -> Dictionary:
@@ -868,8 +900,8 @@ func frame() -> Dictionary:
 	var visible:Dictionary={}
 	for id in players:
 		var p=players[id]
-		visible[id]={"p":p.p,"f":p.f,"role":p.role,"hp":p.hp,"maxhp":p.maxhp,"inv":p.inv,"down":p.down,"ranks":p.ranks.duplicate(),"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"pending":p.pending,"migration_credits":p.migration_credits,"autoup":p.autoup,"weapon":p.weapon,"fired":int(p.fired),"cast_serial":int(p.get("cast_serial",0)),"clip":p.clip,"reloading":p.reloading,"form":p.form,"form_mask":p.form_mask,"form_recent":p.form_recent,"evolve":p.evolve.duplicate(),"form_age":p.form_age,"moving":p.moving,"blink_id":p.blink_id,"move_dir":p.move_dir,"action_age":p.action_age,"hit_age":p.hit_age,"hero_fx":p.hero.get("view",[]),"attached_fx":_attached_fx(p,int(id))}
-	return {"defeated":defeated,"upgrade_waiting":false,"selection_pending":selection_pending(),"hero_fx":hero_fx.duplicate(true),"hazards":hs,"elite_kills":elite_kills,"t":t,"tick":net_tick,"players":visible,"mobs":ms,"shots":ss,"gems":gs,"fx":fs,"lv":lv,"xp":xp,"threshold":threshold(),"kills":kills,"season":season(),"cues":sound_cues.duplicate()}
+		visible[id]={"p":p.p,"f":p.f,"role":p.role,"hp":p.hp,"maxhp":p.maxhp,"inv":p.inv,"down":p.down,"ranks":p.ranks.duplicate(),"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"pending":p.pending,"migration_credits":p.migration_credits,"autoup":p.autoup,"weapon":p.weapon,"fired":int(p.fired),"cast_serial":int(p.get("cast_serial",0)),"clip":p.clip,"reloading":p.reloading,"form":p.form,"form_mask":p.form_mask,"form_recent":p.form_recent,"evolve":p.evolve.duplicate(),"form_age":p.form_age,"moving":p.moving,"blink_id":p.blink_id,"move_dir":p.move_dir,"action_age":p.action_age,"hit_age":p.hit_age,"hero_fx":p.hero.get("view",[]),"attached_fx":_attached_fx(p,int(id)),"abilities":ability_timers(p)}
+	return {"defeated":defeated,"upgrade_waiting":selection_pending(),"selection_pending":selection_pending(),"hero_fx":hero_fx.duplicate(true),"hazards":hs,"elite_kills":elite_kills,"t":t,"tick":net_tick,"players":visible,"mobs":ms,"shots":ss,"gems":gs,"fx":fs,"lv":lv,"xp":xp,"threshold":threshold(),"kills":kills,"season":season(),"cues":sound_cues.duplicate()}
 
 func export_one(p:Dictionary)->Dictionary:
 	return {"ranks":p.ranks.duplicate(),"hp":p.hp,"maxhp":p.maxhp,"down":p.down,"role":p.role,"autoup":p.autoup,"pending":p.pending,"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"upgrade_version":2,"migration_credits":p.migration_credits,"retired_ranks":p.retired_ranks.duplicate(true),"kit_version":1,"pos":p.p,"weapon":p.weapon,"form":p.form,"form_mask":p.form_mask}
@@ -881,6 +913,10 @@ func restore_one(id:int,data:Dictionary)->void:
 	if not data.has("upgrade_version"):p.autoup=false
 	if not data.has("kit_version"):p.weapon=0
 	p.weapon=clampi(int(p.weapon),0,2)
+	if int(p.form_mask)>0:
+		for n in 3:
+			if int(p.form_mask)&(1<<n):
+				p.form_mask=1<<n;p.form=1;break
 	p.migration_credits=maxi(0,int(p.get("migration_credits",0)))
 	if not p.retired_ranks is Dictionary:p.retired_ranks={}
 	p.pending=clampi(int(p.pending),0,maxi(0,lv-1)+p.migration_credits)
@@ -889,7 +925,7 @@ func restore_one(id:int,data:Dictionary)->void:
 	while p.ranks.size()<Upgrades.COUNT:p.ranks.append(0)
 	var refund:=0
 	for card in Upgrades.COUNT:
-		if not Upgrades.allowed_for(card,int(p.role)) and int(p.ranks[card])>0:
+		if (not Upgrades.allowed_for(card,int(p.role)) or card==Upgrades.TRANSFORM) and int(p.ranks[card])>0:
 			var retired:=int(p.ranks[card]);refund+=retired
 			p.retired_ranks[card]=int(p.retired_ranks.get(card,0))+retired;p.ranks[card]=0
 	# Old earned active ranks are not destroyed or silently moved. Every
@@ -904,7 +940,7 @@ func restore_one(id:int,data:Dictionary)->void:
 	var rarity_keep:Array=[]
 	for i in p.cards.size():
 		var card:int=int(p.cards[i])
-		if card>=0 and card<Upgrades.COUNT and not legal.has(card) and Upgrades.eligible(card,p) and Upgrades.grant(card,int(p.role),int(p.ranks[card]),int(p.card_rarity[i]))>0 and (int(p.migration_credits)==0 or int(p.card_rarity[i])==0):
+		if card>=0 and card<Upgrades.TRAIT_START and card!=Upgrades.TRANSFORM and not legal.has(card) and Upgrades.eligible(card,p) and Upgrades.grant(card,int(p.role),int(p.ranks[card]),int(p.card_rarity[i]))>0 and (int(p.migration_credits)==0 or int(p.card_rarity[i])==0):
 			legal.append(card);rarity_keep.append(int(p.card_rarity[i]))
 	if legal.size()!=p.cards.size():
 		p.cards=legal;p.card_rarity=rarity_keep;p.offer_seq=int(p.offer_seq)+1
@@ -917,6 +953,7 @@ func restore_one(id:int,data:Dictionary)->void:
 	p.clip=Kits.clip(int(p.role),int(p.weapon))
 	p.reloading=0.0
 	p.inv=3.0
+	unlock_support(p)
 
 func checkpoint()->Dictionary:
 	var roster=owner_stats.duplicate(true)

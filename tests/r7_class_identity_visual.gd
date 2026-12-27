@@ -60,7 +60,7 @@ func arrangement(role:int)->Dictionary:
 			types=["mirror","frost"]
 		2:
 			p.ranks[18]=2
-			p.hero.left=1.6;p.hero.phase=.6;p.hero.wells=[b]
+			p.hero.left=1.6;p.hero.phase=.6;p.hero.duration=2.2;p.hero.wells=[a,b]
 			Powers.fx(s,role,"anchor_well",a,Vector2(84,1.2),.34)
 			Powers.fx(s,role,"burst",c,Vector2(77,0),.33)
 			types=["anchor_well","burst"]

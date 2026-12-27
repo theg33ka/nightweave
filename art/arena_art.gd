@@ -254,7 +254,7 @@ func _draw_attached_fx()->bool:
 			var at:=_screen(Vector2(decoy.p))
 			HeroEffects.decoy_smooth(self,at,float(decoy.get("left",.5))+lag)
 		for w in state.get("radio",[]):
-			var duration:=1.1 if w.scan else .75
+			var duration:float=w.get("duration",1.1 if w.scan else .75)
 			var phase:=(float(w.age)-lag)/duration
 			if phase>=0.:
 				HeroEffects.radio_smooth(self,_effect_center(w),phase,float(w.face),bool(w.scan),float(w.get("reach",262.)),float(w.get("radius",141.)),float(w.get("width",0.)))
@@ -271,8 +271,17 @@ func _draw_attached_fx()->bool:
 					dir=Vector2(old.dir).lerp(dir,_interp).normalized()
 					break
 			HeroEffects.crest_smooth(self,_screen(wave_point),dir,float(w.get("width",0.)))
+		var curse:Dictionary=state.get("curse",{})
+		if not curse.is_empty():
+			HeroEffects.curse_smooth(self,_screen(curse.p),float(curse.left),_clock)
+		var star:Dictionary=state.get("star",{})
+		if not star.is_empty():
+			HeroEffects.charge_smooth(self,center,Vector2(star.dir),float(star.reach),float(star.left),_clock)
 		var well:Dictionary=state.get("gravity",{})
-		for c in well.get("centers",[]):
+		var wells:Array=well.get("centers",[])
+		if wells.size()==2:
+			HeroEffects.braid(self,_screen(wells[0]),_screen(wells[1]),maxf(0.,float(well.phase)-lag),float(well.left),float(well.get("duration",1.8)))
+		for c in wells:
 			HeroEffects.well_smooth(self,_screen(c),maxf(0.,float(well.phase)-lag),float(well.left),float(well.get("radius",83.)))
 	return present
 

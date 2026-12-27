@@ -11,6 +11,7 @@ const HeroFX=preload("res://art/hero_effects.gd")
 const Keepsake=preload("res://src/watch_keepsake.gd")
 const MenuPaint=preload("res://src/menu_paint.gd")
 const InspectUI=preload("res://src/inspect_ui.gd")
+const AbilityRail=preload("res://src/ability_rail.gd")
 const CLASS_COMMON:=Color("#a8e8d0")
 const CLASS_PERSONAL:=Color("#75d9fb")
 const CLASS_EVOLUTION:=Color("#e4b5ff")
@@ -22,14 +23,14 @@ const DIM:=Color("#b2bed7")
 const MINT:=Color("#a8f4df")
 const CORAL:=Color("#ff95aa")
 const FORM_SUMMARIES:=[
-	["Удар по приблизившемуся врагу","Второй щит: у напарника или на месте","Полоса света между двумя щитами"],
+	["Удар по приблизившемуся врагу","Второй импульс и щит для друга","Полоса света между двумя щитами"],
 	["Повторный разряд из прежней позиции","Две новые цели в конце цепи","Разряд бьёт врагов на обратном пути"],
-	["Спутник бьёт врагов на орбите буя","Буй исчезает, отбрасывая врагов","Второй буй и удар между ними"],
+	["Спутник бьёт врагов на орбите буя","Буй исчезает, отбрасывая врагов","Два буя и действующее поле между ними"],
 	["Два возвращающихся гребня","Обратная волна собирает опыт","Волна делает крюк к другу или врагам"],
 	["Вторая цель связана с первой","Цель погибает, проклятие переходит дальше","Когда проклятие спадает, взрываются шипы"],
 	["Двойник останавливает врагов","Теневая лиса проносится по врагам","Два двойника замыкают ловушку"],
 	["Вторая волна от друга или цели","Удар любой героини активирует метку","Кольцо превращается в длинный луч"],
-	["Звезда взрывается в точке прицела","Дополнительный слабый луч","Заряд луча: 3,4 → 2,5 с"]
+	["Звезда взрывается в точке прицела","Дополнительный слабый луч","Цикл луча короче на 28%"]
 ]
 var display_font:FontVariation
 var hero_ability_title:Label
@@ -57,6 +58,12 @@ var menu_saved:=false
 var settings_focus:Dictionary={}
 var settings_previous:Control
 var inspector:Control
+var ability_rail:Control
+var upgrade_phase:=false
+var upgrade_pending:=false
+var wait_status:Label
+var inventory_wait:Label
+var last_pause_status:Dictionary={}
 var offer_rail:Control
 var offer_tip_data:Array=[]
 var own_offer_visible:=false
@@ -300,12 +307,12 @@ func menu(saved:bool,note:String="",address:String="",muted:bool=false,wide:bool
 	hero_title=txt(sheet,"",323,281,475,42,38)
 	hero_caption=txt(sheet,"",325,325,470,25,16,MINT)
 	hero_desc=txt(sheet,"",325,352,468,49,15,DIM);hero_desc.hide()
-	section_label(sheet,"ЛИЧНАЯ СПОСОБНОСТЬ  ·  ДОСТУПНА СРАЗУ",325,351,466)
+	section_label(sheet,"ОСНОВНАЯ АТАКА  ·  ЛИЧНАЯ СПОСОБНОСТЬ",325,351,466)
 	hero_ability_title=txt(sheet,"",325,373,466,28,21,INK)
 	hero_ability_desc=txt(sheet,"",325,403,466,67,15,DIM);_wrap_label(hero_ability_desc)
 	for n in 3:
 		var y:=472+n*47
-		var l:=pill(sheet,["5","12","22"][n],324,y+4,38,34,MINT)
+		var l:=pill(sheet,["1","2","3"][n],324,y+4,38,34,MINT)
 		l.add_theme_font_size_override("font_size",14)
 		form_names.append(txt(sheet,"",370,y,426,21,14,MINT))
 		var line:=txt(sheet,"",370,y+21,426,27,14,INK)
@@ -319,7 +326,7 @@ func menu(saved:bool,note:String="",address:String="",muted:bool=false,wide:bool
 	panel(sheet,Rect2(853,104,400,589),Color("#121a2bf5"),Color("#455270"),22)
 	section_label(sheet,"02   /   ПОДГОТОВКА",875,116,355)
 	txt(sheet,"Выйти в ночь",874,145,356,42,33)
-	txt(sheet,"Стиль атаки",875,190,355,25,16,DIM)
+	txt(sheet,"Вариант личной способности",875,190,355,25,16,DIM)
 	for n in range(3):
 		var k:=n
 		var b:=btn(sheet,"",874+n*119,217,115,40,func():pick_gear(k))
@@ -451,12 +458,12 @@ func pick_role(which:int)->void:
 	hero_caption.add_theme_color_override("font_color",accent.lightened(.18))
 	hero_desc.text=hero.text
 	hero_ability_title.text=HeroData.ability_name(role)
-	hero_ability_desc.text=HeroData.ability_description(role)
+	hero_ability_desc.text=HeroData.ability_description(role)+"\nНавыки: ур. 3/9 · Модификация: 1 из 3 на ур. 5."
 	for n in range(3):
 		form_names[n].text=hero.forms[n].name
 		form_labels[n].text=FORM_SUMMARIES[role][n]
 		form_labels[n].tooltip_text=hero.forms[n].description
-	mode.text="Здоровье %d    ·    Скорость %d    ·    Сбор %d    ·    Формы: ур. 5 / 12 / 22"%[hero.hp,hero.speed,hero.magnet]
+	mode.text="Здоровье %d    ·    Скорость %d    ·    Сбор %d    ·    Одна форма: ур. 5"%[hero.hp,hero.speed,hero.magnet]
 	if hero_stats.size()==3:
 		hero_stats[0].text="Здоровье   %d"%hero.hp
 		hero_stats[1].text="Скорость   %d"%hero.speed
@@ -477,6 +484,54 @@ func lobby(is_host:bool,note:String)->void:
 	var back:=btn(sheet,"Назад в меню",396,491,488,54,func():action.emit("exit",null),true)
 	back.grab_focus()
 
+func selection_lobby(entries:Dictionary,my_id:int,note:String)->void:
+	clear();sheet=layer_control(base)
+	var paint:=MenuPaint.new();sheet.add_child(paint);paint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	txt(sheet,"NIGHTWEAVE",48,19,700,48,37)
+	pill(sheet,"КООП • ОБЩИЙ ВЫБОР",941,30,287,36,MINT)
+	var mine:Dictionary=entries.get(my_id,{"role":-1,"arm":0,"ready":false,"locked":false})
+	var other:Dictionary={}
+	for key in entries:
+		if int(key)!=my_id:other=entries[key]
+	panel(sheet,Rect2(34,90,1212,588),Color("#141d31"),Color("#5a7291"),22)
+	txt(sheet,"Героини",57,108,500,40,29)
+	txt(sheet,note,578,109,640,35,16,DIM)
+	for h in range(8):
+		var taken:bool=int(other.get("role",-1))==h
+		var selected:bool=int(mine.role)==h
+		var button:=btn(sheet,"",57+h*146,160,137,190,func():action.emit("lobby_pick",[h,int(mine.arm)]),selected)
+		button.name="LobbyHero%d"%h
+		button.disabled=taken or bool(mine.locked)
+		picture(button,portrait_thumbnail(h),7,8,123,128,true)
+		var title:=txt(button,HeroData.HEROES[h].name,5,141,127,25,18,BG if selected else INK);center(title)
+		var tag:=txt(button,"ДРУГ" if taken else ("ТЫ" if selected else "СВОБОДНА"),5,166,127,20,13,CORAL if taken else (BG if selected else MINT));center(tag)
+		button.tooltip_text=HeroData.ability_name(h)+" — "+HeroData.ability_description(h)
+	var chosen:=int(mine.role)
+	panel(sheet,Rect2(57,367,697,223),Color("#0e1426"),LINE,15)
+	txt(sheet,"ТВОЯ ГЕРОИНЯ" if chosen>=0 else "ВЫБЕРИ СВОБОДНУЮ ГЕРОИНЮ",74,377,660,29,17,MINT)
+	if chosen>=0:
+		txt(sheet,HeroData.ability_name(chosen),74,408,660,31,23)
+		var desc:=txt(sheet,HeroData.ability_description(chosen),74,440,650,44,15,DIM);_wrap_label(desc)
+		for slot in 3:
+			var b:=btn(sheet,Kits.short_name(chosen,slot),74+slot*216,492,208,40,func():action.emit("lobby_pick",[chosen,slot]),int(mine.arm)==slot)
+			b.disabled=bool(mine.locked);b.tooltip_text=Kits.desc(chosen,slot)
+		txt(sheet,Kits.desc(chosen,int(mine.arm)),74,540,650,34,14,DIM)
+	else:
+		txt(sheet,"Один герой — один игрок. Выбор друга отмечен на карточке.",74,422,650,55,18,DIM)
+	panel(sheet,Rect2(771,367,451,223),Color("#0e1426"),LINE,15)
+	txt(sheet,"НАПАРНИК"+(" • ГОТОВ" if other.get("ready",false) else ""),790,377,412,29,17,MINT)
+	var other_role:=int(other.get("role",-1))
+	if other_role>=0:
+		picture(sheet,portrait_thumbnail(other_role),790,420,112,112,true)
+		txt(sheet,HeroData.HEROES[other_role].name,915,418,290,38,28)
+		txt(sheet,Kits.short_name(other_role,int(other.arm)),915,459,290,30,17,DIM)
+	elif other.is_empty():txt(sheet,"Ждём подключения друга…",790,428,412,54,21,DIM)
+	else:txt(sheet,"Друг выбирает героиню…",790,428,412,54,21,DIM)
+	var back:=btn(sheet,"Назад",57,608,223,46,func():action.emit("exit",null))
+	var ready:=btn(sheet,"Отменить готовность" if mine.ready else "Готова",771,608,451,46,func():action.emit("lobby_ready",not bool(mine.ready)),true)
+	ready.name="LobbyReady";ready.disabled=chosen<0
+	txt(sheet,"Забег начинается, когда готовы оба.",298,614,450,35,16,DIM)
+
 func notice(s:String)->void:
 	if is_instance_valid(message):
 		message.text=s
@@ -485,10 +540,11 @@ func notice(s:String)->void:
 func set_inspect(held:bool)->void:
 	inspect_held=held
 	if is_instance_valid(inspector):inspector.set_inspect(held)
+	if is_instance_valid(ability_rail):ability_rail.set_expanded(held)
 func inventory_open()->bool:
 	return is_instance_valid(inspector) and inspector.opened
 func toggle_inventory()->void:
-	if not playing or not is_instance_valid(inspector) or (is_instance_valid(veil) and veil.visible):return
+	if not playing or not is_instance_valid(inspector):return
 	inspector.toggle_inventory()
 	_sync_offer_visibility()
 func close_inventory()->void:
@@ -499,10 +555,13 @@ func wants_pointer()->bool:
 func pointer_over_game_ui()->bool:
 	if not playing:return true
 	if is_instance_valid(inspector) and inspector.pointer_over():return true
+	if is_instance_valid(ability_rail) and ability_rail.pointer_over():return true
 	return is_instance_valid(offer_rail) and offer_rail.is_visible_in_tree() and offer_rail.get_global_rect().has_point(offer_rail.get_global_mouse_position())
 func _sync_offer_visibility()->void:
 	if not is_instance_valid(upgrade_overlay):return
-	upgrade_overlay.visible=own_offer_visible and not inventory_open() and not (is_instance_valid(veil) and veil.visible)
+	upgrade_overlay.visible=(own_offer_visible or upgrade_pending or upgrade_phase) and not inventory_open() and not (is_instance_valid(veil) and veil.visible)
+	if is_instance_valid(wait_panel):wait_panel.visible=upgrade_overlay.visible and not own_offer_visible
+	if is_instance_valid(ability_rail):ability_rail.visible=not inventory_open()
 	if not upgrade_overlay.visible and is_instance_valid(inspector) and inspector.tip_context=="offer":inspector.hide_tip()
 func _choose_rail(i:int)->void:
 	if not own_offer_visible or inventory_open():return
@@ -578,10 +637,13 @@ func enter()->void:
 		var desc:=txt(b,"",0,0,1,1,12,DIM);desc.hide();card_desc.append(desc)
 		var evo:=txt(b,"",0,0,1,1,12,MINT);evo.hide();card_evolutions.append(evo)
 		b.tooltip_text=""
-	wait_panel=Control.new();upgrade_overlay.add_child(wait_panel);wait_panel.hide()
+	wait_panel=Control.new();upgrade_overlay.add_child(wait_panel);wait_panel.hide();wait_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var wait_card:=panel(wait_panel,Rect2(975,135,284,184),Color("#1a2540"),CLASS_EVOLUTION,12)
+	var wait_title:=txt(wait_card,"ВЫБОР СДЕЛАН",12,20,260,32,20,MINT);center(wait_title)
+	wait_status=txt(wait_card,"Ждём напарника…",14,64,256,97,17,INK);_wrap_label(wait_status,false);center(wait_status)
 	upgrade_footer=txt(upgrade_overlay,"Alt  ·  полный эффект",977,468,279,18,12,DIM);center(upgrade_footer)
 	upgrade_overlay.visible=false;cards.visible=false
-	inspector=InspectUI.new();hud.add_child(inspector);inspector.bind(self)
+
 	# Existing deliberate shared pause gate, no new scene pause/input method here.
 	veil=layer_control(base)
 	var tint:=ColorRect.new();veil.add_child(tint);tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);tint.color=Color("#080b16cf");tint.mouse_filter=Control.MOUSE_FILTER_STOP
@@ -595,6 +657,10 @@ func enter()->void:
 	veil_ready=btn(veil,"Я готов",351,488,277,54,func():action.emit("ready",null),true)
 	btn(veil,"В меню",652,488,277,54,func():action.emit("exit",null))
 	veil.visible=false
+	ability_rail=AbilityRail.new();base.add_child(ability_rail)
+	inspector=InspectUI.new();base.add_child(inspector);inspector.bind(self)
+	inventory_wait=txt(hud,"Друг смотрит инвентарь · бой приостановлен",315,82,650,28,17,MINT);center(inventory_wait);inventory_wait.hide()
+	upgrade_phase=false;upgrade_pending=false;last_pause_status={}
 
 func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 	if not playing or not frame.get("players",{}).has(myid):return
@@ -606,7 +672,7 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 	health.text="%s  %d/%d  ·  ур. %d"%[String(HeroData.HEROES[p.role].name).to_upper(),ceili(p.hp),int(p.maxhp),frame.lv]
 	hpbar.max_value=p.maxhp;hpbar.value=p.hp
 	var weapon:=int(p.get("weapon",0))
-	gear_hud.text=Kits.short_name(int(p.role),weapon)+"  ·  "+("перезарядка" if p.get("reloading",0)>0 else "%d/%d зарядов"%[p.get("clip",0),Kits.clip(int(p.role),weapon)])
+	gear_hud.text=Kits.short_name(int(p.role),weapon)+"  ·  "+("%.1f с"%float(p.reloading) if p.get("reloading",0)>0.01 else "ГОТОВА")
 	partner.text=""
 	partner_panel.visible=false
 	for pid in frame.players:
@@ -625,27 +691,27 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 		var active_count:=0
 		for link in current_stats.active_synergies:
 			if bool(link.get("active",false)):active_count+=1
-		build_stats_label.text="Урон %.1f  ·  Атака %.2f с  ·  Заряды %d  ·  Крит %.0f%%\nСкорость %.0f  ·  Личная сила %.1f  ·  Связок %d"%[current_stats.attack_damage,current_stats.attack_interval,current_stats.charges,current_stats.crit*100.,current_stats.speed,current_stats.signature_strength,active_count]
+		build_stats_label.text="Урон %.1f  ·  Цикл %.2f с  ·  Крит %.0f%%\nСкорость %.0f  ·  Личная сила %.1f  ·  Связок %d"%[current_stats.attack_damage,current_stats.attack_interval,current_stats.crit*100.,current_stats.speed,current_stats.signature_strength,active_count]
 	xpbar.max_value=frame.threshold;xpbar.value=frame.xp
 	var hero:Dictionary=HeroData.HEROES[p.role]
-	var step:int=clampi(int(p.get("form",0)),0,3)
+	var step:int=clampi(int(p.get("form",0)),0,1)
 	var recent_index:int=p.get("form_recent",-1)
 	var recent:bool=recent_index>=0 and recent_index<3 and p.get("form_age",999.)<7.
 	var evolution:Array=p.get("evolve",[])
 	var active_names:=PackedStringArray()
 	for n in range(3):
 		if (int(p.get("form_mask",0))&(1<<n))!=0:active_names.append(hero.forms[n].name)
-	branch_title.text=("ФОРМА: "+hero.forms[recent_index].name if recent else ("ВЫБОР ФОРМЫ    •    %d / 3"%step if not evolution.is_empty() else ("СЛЕДУЮЩАЯ · УР. %d"%Sim.MILESTONES[step] if step<3 else "ВСЕ 3 ФОРМЫ РАСКРЫТЫ")))
+	branch_title.text=("ФОРМА: "+hero.forms[recent_index].name if recent else ("ВЫБЕРИ ОДНУ ИЗ ТРЁХ ФОРМ" if not evolution.is_empty() else ("ФОРМА · УР. 5" if step==0 else "ФОРМА ВЫБРАНА")))
 	var branch_size:=15
 	var branch_font:=branch_title.get_theme_font("font")
 	while branch_size>12 and branch_font.get_string_size(branch_title.text,HORIZONTAL_ALIGNMENT_LEFT,-1,branch_size).x>264.:
 		branch_size-=1
 	branch_title.add_theme_font_size_override("font_size",branch_size)
-	branch_body.text=(hero.forms[recent_index].description if recent else ("Выбери форму способности справа." if not evolution.is_empty() else (("Открыты: "+", ".join(active_names)) if not active_names.is_empty() else hero.subtitle+" · Первая форма на уровне 5.")))
+	branch_body.text=(hero.forms[recent_index].description if recent else ("Выбери одну модификацию до конца забега." if not evolution.is_empty() else (("Открыты: "+", ".join(active_names)) if not active_names.is_empty() else hero.subtitle+" · Модификация на уровне 5.")))
 	branch_panel.visible=recent or not evolution.is_empty()
 	ability_hud.visible=not branch_panel.visible
-	ability_hud.text=HeroData.ability_name(int(p.role))+("  ·  Форма на ур. %d"%Sim.MILESTONES[step] if step<3 else "  ·  3 формы")
-	milestone.text="Опыт %d%%  ·  Формы %d/3"%[clampi(roundi(100.*float(frame.xp)/maxf(1.,float(frame.threshold))),0,100),step]
+	ability_hud.text=HeroData.ability_name(int(p.role))+("  ·  Форма на ур. %d"%Sim.MILESTONES[step] if step==0 else "  ·  форма выбрана")
+	milestone.text="Опыт %d%%  ·  Форма %d/1"%[clampi(roundi(100.*float(frame.xp)/maxf(1.,float(frame.threshold))),0,100),step]
 	state_label.text="%02d:%02d   /   %s"%[int(time/60.),time%60,cycle_names[int(frame.season)%4]]
 	score.text="%s   ·   Побеждено: %d"%[net_mode,frame.kills]
 	hint.text="WASD · движение   F · прицел: %s   K · улучшения: %s   Alt · навыки   Tab · инвентарь   Esc · пауза"%["АВТО" if auto else "МЫШЬ + ЛКМ","АВТО" if p.autoup else "ВРУЧНУЮ"]
@@ -658,16 +724,22 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 				break
 	var hero_pick:bool=not evolution.is_empty()
 	var has_offer:bool=hero_pick or (p.pending>0 and p.cards.size()>0)
+	upgrade_pending=bool(frame.get("selection_pending",false))
 	var was_offer:=own_offer_visible
 	own_offer_visible=has_offer
-	cards.visible=has_offer;wait_panel.visible=false
+	cards.visible=has_offer
 	if has_offer and not was_offer:sound_action.emit("open")
 	elif was_offer and not has_offer:sound_action.emit("close")
 	_sync_offer_visibility()
 	if has_offer:
 		upgrade_portrait.texture=hud_portrait.texture
-		level_label.text="НОВАЯ ФОРМА" if hero_pick else "УСИЛЕНИЯ · УР. %d"%int(frame.lv)
-		upgrade_info.text="Бой идёт · мышь или 1–3" if hero_pick else "Бой идёт · выборов: %d · 1–3"%int(p.pending)
+		level_label.text="ВЫБЕРИ 1 МОДИФИКАЦИЮ" if hero_pick else "УСИЛЕНИЯ · УР. %d"%int(frame.lv)
+		var friend_ready:=true
+		for pid in frame.players:
+			if int(pid)!=myid:
+				var q:Dictionary=frame.players[pid]
+				friend_ready=bool(q.autoup) or (int(q.pending)<=0 and q.evolve.is_empty())
+		upgrade_info.text=("Пауза · 1–3" if hero_pick else "Пауза · выборов: %d"%int(p.pending))+(" · друг готов" if friend_ready and frame.players.size()>1 else (" · друг выбирает" if frame.players.size()>1 else ""))
 		if not hero_pick and int(p.get("migration_credits",0))>0:
 			upgrade_info.text="Старые очки: %d · +1 ранг · 1 / 2 / 3"%int(p.migration_credits)
 		var signature:=str([hero_pick,evolution,p.cards,p.get("card_rarity",[]),p.get("offer_seq",0),p.ranks,p.role,p.get("weapon",0),p.get("form_mask",0),p.get("migration_credits",0),frame.lv])
@@ -683,7 +755,7 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 				var tip_data:Dictionary={}
 				if hero_pick:
 					var form_index:=int(evolution[i]);var form:Dictionary=hero.forms[form_index]
-					card_tiers[i].text="ФОРМА  ·  КЛАССОВОЕ"
+					card_tiers[i].text="1 ИЗ 3  ·  КЛАССОВОЕ"
 					card_categories[i].text="КЛАССОВОЕ · "+str(hero.name)
 					card_titles[i].text=form.name
 					card_flavors[i].text=HeroData.ability_name(int(p.role))
@@ -740,6 +812,12 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 	else:
 		upgrade_last_signature=""
 		if was_offer:inspector.set_offers(slots,[])
+		if upgrade_pending or upgrade_phase:
+			level_label.text="УЛУЧШЕНИЯ · ОЖИДАНИЕ"
+			upgrade_info.text="Общая пауза до готовности"
+			wait_status.text="Ждём, пока друг закончит выбор." if upgrade_pending else "Ждём возвращения игрока или закрытия инвентаря."
+			offer_rail.size.y=259.
+	ability_rail.refresh(p,int(frame.lv))
 	inspector.refresh(frame,myid)
 
 func defeat(frame:Dictionary,net_mode:String,recorded:bool=true)->void:
@@ -770,13 +848,19 @@ func defeat(frame:Dictionary,net_mode:String,recorded:bool=true)->void:
 
 func pause_view(status:Dictionary)->void:
 	if not playing:return
+	last_pause_status=status
 	var phase:String=status.get("phase","live")
-	var appeared:bool=not veil.visible and phase!="live"
-	veil.visible=phase!="live"
-	if not veil.visible:
-		_sync_offer_visibility()
-		return
-	close_inventory();set_inspect(false);_sync_offer_visibility()
+	upgrade_phase=phase=="upgrade"
+	var ordinary:=phase in ["paused","countdown"]
+	var appeared:bool=not veil.visible and ordinary
+	veil.visible=ordinary
+	inventory_wait.visible=phase=="inventory" and not inventory_open()
+	if upgrade_phase and not own_offer_visible:
+		level_label.text="УЛУЧШЕНИЯ · ОЖИДАНИЕ";upgrade_info.text="Общая пауза до готовности"
+		wait_status.text="Ждём, пока друг закончит выбор." if upgrade_pending else "Ждём возвращения игрока или закрытия инвентаря."
+		offer_rail.size.y=259.
+	_sync_offer_visibility()
+	if not ordinary:return
 	veil_head.text="Возвращаемся в ночь" if phase=="countdown" else "Общая пауза"
 	veil_count.text=str(status.get("seconds",5)) if phase=="countdown" else "Ⅱ"
 	veil_note.text="Оба игрока готовы. Любая новая пауза отменит отсчёт." if phase=="countdown" else ("Нажми Esc ещё раз или выбери «Я готов»." if status.get("local_manual",false) else "Оба игрока должны вернуться в игру и снять паузу.")

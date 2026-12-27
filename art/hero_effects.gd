@@ -4,6 +4,75 @@ extends RefCounted
 # routines receive render-state only; no damage, collision, clocks or RNG.
 const PIGMENT := [Color("#80edea"),Color("#c1ddff"),Color("#ffb260"),Color("#86e2bd"),Color("#edacc5"),Color("#fbc18d"),Color("#b9bdff"),Color("#61ffcb")]
 
+# Soft, premultiplied-looking gradient layers work on GL Compatibility;
+# none of this art requires particles from the authority or a new wire event.
+const GLOW=preload("res://art/glow.svg")
+const VIOLET:=Color("#a573ff")
+static func halo(n:CanvasItem,c:Vector2,s:float,col:Color,alpha:float=.50)->void:
+	if s<=0. or col.a<=.001:return
+	n.draw_texture_rect(GLOW,Rect2(c-Vector2.ONE*s,Vector2.ONE*s*2.),false,Color(col,col.a*alpha))
+
+static func ribbon(n:CanvasItem,pts:PackedVector2Array,width:float,col:Color,end_col:Color)->void:
+	var size:=pts.size()
+	if size<2:return
+	# Two gradient strips: opaque center and transparent outer edge.
+	for j in range(size-1):
+		var a:=pts[j];var b:=pts[j+1]
+		if a.distance_squared_to(b)<.01:continue
+		var side:=axis(a,b).orthogonal()*width
+		var ca:=col.lerp(end_col,j/float(size-1))
+		var cb:=col.lerp(end_col,(j+1)/float(size-1))
+		for sign_value in [-1.,1.]:
+			var v:=side*float(sign_value)
+			n.draw_polygon(PackedVector2Array([a,b,b+v,a+v]),PackedColorArray([ca,cb,Color(cb,0.),Color(ca,0.)]))
+
+static func motes(n:CanvasItem,c:Vector2,radius:float,t:float,col:Color,count:int=8,inward:bool=false)->void:
+	for j in count:
+		var theta:=j*2.399963+t*(1.4 if inward else .5)
+		var k:=fposmod(t*.92+j*.618,1.)
+		var d:=radius*(.18+.82*(1.-k if inward else k))
+		var pos:=c+Vector2.from_angle(theta)*d
+		var a:=pow(sin(k*PI),1.2)*col.a
+		var v:=Vector2.from_angle(theta)
+		n.draw_line(pos-v*(2.+3.*k),pos,Color(col,a*.7),1.4,true)
+		n.draw_circle(pos,1.3+1.4*(1.-k),Color(col,a))
+
+static func braid(n:CanvasItem,a:Vector2,b:Vector2,phase:float,left:float,duration:float=1.8)->void:
+	var length:=a.distance_to(b)
+	if length<2.:return
+	var d:=axis(a,b);var side:=d.orthogonal()
+	var fade:=smoothstep(0.,.17,phase)*smoothstep(0.,.42,left)
+	if fade<.001:return
+	var hue:=Color(PIGMENT[2],fade)
+	var purple:=Color(VIOLET,fade)
+	var count:=clampi(ceili(length/18.),8,26)
+	var spine:=PackedVector2Array()
+	var upper:=PackedVector2Array()
+	var lower:=PackedVector2Array()
+	for j in range(count+1):
+		var u:=float(j)/count
+		var envelope:=pow(sin(u*PI),.64)
+		var tw:=sin(u*TAU*2.4-phase*7.)*(7.+3.*sin(phase*5.))*envelope
+		var at:=a.lerp(b,u)
+		spine.append(at+side*tw*.18)
+		upper.append(at+side*tw);lower.append(at-side*tw)
+	ribbon(n,spine,19.,Color(purple,fade*.33),Color(hue,fade*.35))
+	ribbon(n,upper,7.,Color(hue,fade*.66),Color(purple,fade*.44))
+	ribbon(n,lower,7.,Color(purple,fade*.55),Color(hue,fade*.56))
+	n.draw_polyline(upper,Color(hue,fade*.92),1.8,true)
+	n.draw_polyline(lower,Color(purple,fade*.89),1.7,true)
+	n.draw_polyline(spine,Color("#fff6e3",fade*.65),1.3,true)
+	for j in 9:
+		var u:=fposmod(phase*.66+j/9.,1.)
+		var pos:=a.lerp(b,u)+side*sin(u*TAU*2.4-phase*7.)*7.*sin(u*PI)
+		var c:=hue.lerp(purple,u)
+		halo(n,pos,8.,c,.55)
+		n.draw_line(pos-d*9.,pos,Color(c,fade*.85),1.6,true)
+	for end in [a,b]:
+		halo(n,Vector2(end),26.,purple,.57)
+		halo(n,Vector2(end),13.,hue,.9)
+		n.draw_arc(Vector2(end),13.+3.*sin(phase*4.),phase*3.,phase*3.+4.8,25,Color(hue,fade*.66),1.9,true)
+
 static func diamond(n:CanvasItem,c:Vector2,s:float,col:Color)->void:
 	var v:=PackedVector2Array([c+Vector2(0,-s),c+Vector2(s*.64,0),c+Vector2(0,s),c+Vector2(-s*.64,0),c+Vector2(0,-s)])
 	n.draw_polyline(v,col,1.8,true)
@@ -35,7 +104,8 @@ static func draw_line_effect(n:CanvasItem,r:int,k:String,a:Vector2,b:Vector2,f:f
 		# generic line underneath, no permanent circles or trail diamonds.
 		a-=Vector2(0,20)
 		b-=Vector2(0,13)
-		n.draw_line(a,b,dim,maxf(2.0,12.*f),true)
+		ribbon(n,PackedVector2Array([a,b]),maxf(3.,21.*f),Color(col,col.a*.52),Color("#8e9cff",col.a*.33))
+		halo(n,a,25.*f+5.,col,.8);halo(n,b,18.*f+3.,col,.7)
 		n.draw_line(a,b,Color(.88,1.,1.,col.a),maxf(1.15,2.7*f),true)
 		cut_star(n,a.lerp(b,.12),5.*f+2.,col)
 		cut_star(n,a.lerp(b,.87),4.*f+2.,col)
@@ -43,14 +113,16 @@ static func draw_line_effect(n:CanvasItem,r:int,k:String,a:Vector2,b:Vector2,f:f
 	if k=="frost" or r==1:
 		var amp:=minf(8.,a.distance_to(b)*.045)
 		var points:=PackedVector2Array([a,a.lerp(b,.21)+p*amp,a.lerp(b,.40)-p*amp*.72,a.lerp(b,.62)+p*amp*.55,a.lerp(b,.82)-p*amp*.42,b])
-		n.draw_polyline(points,dim,5.,true)
+		ribbon(n,points,8.*f+2.,Color(col,col.a*.58),Color("#83b8ff",col.a*.40))
+		halo(n,b,18.*f+3.,col,.55)
 		n.draw_polyline(points,col,2.,true)
 		var c:=a.lerp(b,.62)+p*amp*.55
 		n.draw_line(c-p*4.,c+p*4.,Color(col,col.a*.78),1.25,true)
 		return
 	if k=="vine" or r==4:
 		var nodes:=PackedVector2Array([a,a.lerp(b,.25)+p*4.,a.lerp(b,.5)-p*4.,a.lerp(b,.75)+p*3.,b])
-		n.draw_polyline(nodes,dim,4.2,true)
+		ribbon(n,nodes,6.*f+2.,Color("#9a5d9c",col.a*.42),Color(col,col.a*.42))
+		halo(n,b,17.,col,.45)
 		n.draw_polyline(nodes,col,1.8,true)
 		for j in range(1,4):
 			var z:=nodes[j]
@@ -61,14 +133,16 @@ static func draw_line_effect(n:CanvasItem,r:int,k:String,a:Vector2,b:Vector2,f:f
 		# Flowing tide has two short lateral ripples and a directional spine.
 		var pts:=PackedVector2Array([a,a.lerp(b,.24)+p*4.,a.lerp(b,.53),a.lerp(b,.77)-p*4.,b])
 		var wake:=PackedVector2Array([a+d*4.,a.lerp(b,.27)-p*5.,a.lerp(b,.56),a.lerp(b,.79)+p*5.,b-d*4.])
-		n.draw_polyline(pts,dim,6.,true)
+		ribbon(n,pts,11.*f+2.,Color("#398cba",col.a*.44),Color(col,col.a*.60))
+		halo(n,b,20.*f+4.,col,.42)
 		n.draw_polyline(pts,col,1.8,true)
 		n.draw_polyline(wake,Color(col,col.a*.48),1.25,true)
 		return
 	if k=="fox" or k=="trapline" or r==5:
 		if k=="fox":
 			var fox:=a.lerp(b,1.-f)
-			n.draw_line(a,fox,dim,2.,true)
+			ribbon(n,PackedVector2Array([a,fox]),8.*f+3.,Color("#8b668a",col.a*.35),Color(col,col.a*.55))
+			halo(n,fox,20.,col,.65)
 			mask(n,fox,8.5,d.angle(),col,dim)
 		else:
 			n.draw_line(a,b,dim,4.,true)
@@ -83,27 +157,26 @@ static func draw_line_effect(n:CanvasItem,r:int,k:String,a:Vector2,b:Vector2,f:f
 			var amplitude:=sin(float(j)*1.57)*minf(6.,a.distance_to(b)*.035)
 			pts.append(a.lerp(b,j/9.)+amplitude*p)
 		pts.append(b)
-		n.draw_polyline(pts,dim,4.,true)
+		ribbon(n,pts,6.+4.*f,Color("#7565cf",col.a*.42),Color(col,col.a*.50))
 		n.draw_polyline(pts,col,1.7,true)
 		return
 	if r==0:
 		# Broad bounded shield slash, with two clearly square-ended rails.
-		n.draw_line(a,b,dim,6.,true)
+		ribbon(n,PackedVector2Array([a,b]),10.*f+3.,Color(col,col.a*.52),Color("#c8fff3",col.a*.46))
 		n.draw_line(a+p*2.,b+p*2.,col,1.4,true)
 		n.draw_line(a-p*2.,b-p*2.,col,1.4,true)
 		n.draw_line(b-p*4.,b+p*4.,col,1.4,true)
 		return
-	# Mara's rare tether between actual gravity cores.
-	n.draw_line(a,b,dim,4.,true)
-	n.draw_line(a,b,col,1.5,true)
-	n.draw_arc(a,4.,0.,TAU,10,col,1.2,true)
-	n.draw_arc(b,4.,0.,TAU,10,col,1.2,true)
+	# Collapse echo of a twin well. Shrinking luminous braid dissipates into motes.
+	braid(n,a,b,1.+(1.-f)*1.5,f*.65)
+	motes(n,a,30.*(1.-f)+8.,1.-f,Color(col,col.a*.7),6)
+	motes(n,b,30.*(1.-f)+8.,1.-f,Color(col,col.a*.7),6)
 
 static func shield_segment(n:CanvasItem,c:Vector2,radius:float,angle:float,col:Color)->void:
 	var pts:=PackedVector2Array()
 	for a in [-.69,-.47,.0,.47,.69]:
 		pts.append(c+Vector2.from_angle(angle+float(a))*radius)
-	n.draw_polyline(pts,Color(col,col.a*.25),6.,true)
+	ribbon(n,pts,6.,Color(col,col.a*.45),Color(col,col.a*.21))
 	n.draw_polyline(pts,col,2.2,true)
 	var lo:=Vector2.from_angle(angle-.69)
 	var hi:=Vector2.from_angle(angle+.69)
@@ -117,6 +190,9 @@ static func burst_effect(n:CanvasItem,r:int,a:Vector2,radius:float,t:float,col:C
 	var front:=rad*(.45+.55*t)
 	var dim:=Color(col,col.a*.26)
 	var edge:=Color(col,col.a*.19)
+	halo(n,a,rad*.86,col,.32*(1.-t)+.10)
+	halo(n,a,rad*.27+8.,col,.47*(1.-t))
+	motes(n,a,rad*.87,t,col,8,r==2)
 	match r:
 		0:
 			n.draw_arc(a,rad,0.,TAU,40,edge,1.,true)
@@ -221,6 +297,8 @@ static func mask(n:CanvasItem,c:Vector2,s:float,angle:float,col:Color,dim:Color)
 
 static func decoy_smooth(n:CanvasItem,c:Vector2,left:float)->void:
 	var col:=Color(PIGMENT[5],.42+.42*clampf(left/.32,0.,1.))
+	halo(n,c,33.,col,.65)
+	motes(n,c,27.,left,col,5,true)
 	mask(n,c,17.,0.,col,Color(col,.16*col.a))
 	# Short base stand, not an amber target ring.
 	n.draw_line(c+Vector2(-10,14),c+Vector2(10,14),Color(col,col.a*.45),1.5,true)
@@ -239,7 +317,7 @@ static func draw(n:CanvasItem,effects:Array,cam:Vector2,center:Vector2,_time:flo
 		var f:=clampf((float(item.life)+sample_lag)/maxf(float(item.max),.001),0.,1.)
 		if f<=.01:continue
 		var t:=1.-f
-		var col:=Color(PIGMENT[r],clampf(f*2.,.08,.90))
+		var col:=Color(PIGMENT[r],.94*pow(f,.68))
 		var dim:=Color(col,col.a*.24)
 		match k:
 			"cone":cone_effect(n,r,a,v.x,v.y,col)
@@ -308,7 +386,7 @@ static func radio_smooth(n:CanvasItem,c:Vector2,phase:float,face:float,scan:bool
 		var angle:=face-1.2+t*2.4
 		var d:=Vector2.from_angle(angle)
 		n.draw_colored_polygon(PackedVector2Array([c,c+d.rotated(-.15)*reach,c+d*reach]),Color(col,alpha*.10))
-		n.draw_line(c,c+d*reach,Color(col,alpha*.20),7.,true)
+		ribbon(n,PackedVector2Array([c,c+d*reach]),11.+width,Color("#746dff",alpha*.32),Color(col,alpha*.42))
 		n.draw_line(c,c+d*reach,col,2.,true)
 		n.draw_arc(c,reach,angle-.16,angle,12,Color(col,alpha*.40),1.2,true)
 		# Three short range ticks on the true ray, an oscillator/radar cue.
@@ -317,7 +395,11 @@ static func radio_smooth(n:CanvasItem,c:Vector2,phase:float,face:float,scan:bool
 			n.draw_line(p-d.orthogonal()*3.,p+d.orthogonal()*3.,col,1.0,true)
 	else:
 		var radius:=16.+t*radius_gain
-		n.draw_arc(c,radius,0.,TAU,64,Color(col,alpha*.14),8.+width*.45,true)
+		n.draw_arc(c,radius,0.,TAU,64,Color(col,alpha*.10),19.+width,true)
+		n.draw_arc(c,radius,0.,TAU,64,Color(col,alpha*.24),9.+width*.45,true)
+		if radius>18.:
+			n.draw_arc(c,radius-13.,face+t*2.,face+t*2.+4.7,42,Color("#787bec",alpha*.18),3.,true)
+		motes(n,c,radius,t,col,10)
 		n.draw_arc(c,radius,0.,TAU,64,col,2.1,true)
 		if radius>25.:
 			n.draw_arc(c,radius-7.,0.,TAU,56,Color(col,alpha*.34),1.4,true)
@@ -335,7 +417,10 @@ static func ward_smooth(n:CanvasItem,c:Vector2,radius:float,time:float)->void:
 static func crest_shape(n:CanvasItem,c:Vector2,dir:Vector2,radius:float,col:Color)->void:
 	var d:=dir.normalized() if dir.length_squared()>.001 else Vector2.RIGHT
 	var a:=d.angle()
-	n.draw_arc(c,radius,a-.95,a+.95,24,Color(col,col.a*.24),7.,true)
+	var crest:=PackedVector2Array()
+	for j in 17:crest.append(c+Vector2.from_angle(a-.95+j*1.9/16.)*radius)
+	ribbon(n,crest,12.,Color("#4999c9",col.a*.50),Color(col,col.a*.65))
+	halo(n,c-d*5.,radius*1.32,col,.40)
 	n.draw_arc(c,radius,a-.95,a+.95,24,col,2.8,true)
 	n.draw_arc(c-d*7.,maxf(3.,radius-4.),a-.90,a+.90,20,Color(col,col.a*.52),1.9,true)
 	var p:=d.orthogonal()
@@ -346,19 +431,47 @@ static func crest_smooth(n:CanvasItem,c:Vector2,dir:Vector2,width:float=0.)->voi
 	crest_shape(n,c,dir,24.+width,Color(PIGMENT[3],.90))
 
 static func well_shape(n:CanvasItem,c:Vector2,angle:float,radius:float,col:Color)->void:
-	n.draw_circle(c,8.,Color(.06,.035,.06,.65*col.a))
-	for j in range(3):
+	halo(n,c,radius,Color(VIOLET,col.a),.45)
+	halo(n,c,radius*.58,col,.60)
+	n.draw_circle(c,12.,Color(.025,.018,.065,.88*col.a))
+	# Three arms winding into a dark core, glowing gold at the outer edge.
+	for j in 3:
+		var pts:=PackedVector2Array()
+		for q in 18:
+			var u:=q/17.
+			var theta:=angle+j*TAU/3.+u*2.9
+			pts.append(c+Vector2.from_angle(theta)*lerpf(radius*.76,9.,u))
+		ribbon(n,pts,5.5,Color(col,col.a*.48),Color(VIOLET,col.a*.58))
+		n.draw_polyline(pts,Color(col,col.a*.69),1.4,true)
 		var a:=angle+j*TAU/3.
-		n.draw_arc(c,22.,a,a+1.12,15,col,2.,true)
-		n.draw_arc(c,12.,a+.42,a+1.48,10,Color(col,col.a*.45),1.8,true)
-		# Short quiet influence marks at the actual radius, not a second beam.
-		if radius>30.:
-			n.draw_arc(c,radius,a,a+.18,6,Color(col,col.a*.20),1.1,true)
-	n.draw_circle(c,2.2,col)
+		n.draw_arc(c,radius,a,a+.30,12,Color(col,col.a*.23),1.25,true)
+	motes(n,c,radius*.91,angle*.31,col,11,true)
+	n.draw_arc(c,12.,0.,TAU,32,Color(VIOLET,col.a*.87),3.,true)
+	n.draw_arc(c,9.,angle,angle+3.9,22,Color("#fff0c3",col.a*.83),1.7,true)
 
 static func well_smooth(n:CanvasItem,c:Vector2,phase:float,left:float,radius:float=83.)->void:
-	var fade:=clampf(left/.28,0.,1.)
-	well_shape(n,c,phase*3.,radius,Color(PIGMENT[2],.70*fade))
+	var fade:=smoothstep(0.,.15,phase)*smoothstep(0.,.32,left)
+	well_shape(n,c,phase*3.,radius,Color(PIGMENT[2],.80*fade))
+
+static func curse_smooth(n:CanvasItem,c:Vector2,left:float,phase:float)->void:
+	var alpha:=smoothstep(0.,.20,left)
+	var col:=Color(PIGMENT[4],alpha*.82)
+	halo(n,c,30.,Color("#b85a98",alpha),.70)
+	for j in 3:
+		var a:=phase*1.35+j*TAU/3.
+		n.draw_arc(c,17.,a,a+1.1,14,Color(col,col.a*.80),2.1,true)
+		var k:=c+Vector2.from_angle(a)*19.
+		diamond(n,k,3.,col)
+	thorn_tag(n,c,15.+sin(phase*5.)*2.,col)
+
+static func charge_smooth(n:CanvasItem,c:Vector2,d:Vector2,reach:float,left:float,phase:float)->void:
+	var col:=Color(PIGMENT[7],.52+.30*sin(phase*9.))
+	var end:=c+d*reach
+	for j in 9:
+		var u:=float(j)/9.
+		n.draw_line(c.lerp(end,u),c.lerp(end,u+.062),Color(col,col.a*.52),1.5,true)
+	halo(n,c,18.+8.*(1.-clampf(left/.5,0.,1.)),col,.72)
+	cut_star(n,end,7.,col)
 
 static func orbit_blade(n:CanvasItem,c:Vector2,angle:float,role:int=-1)->void:
 	var d:=Vector2.from_angle(angle+PI*.5)

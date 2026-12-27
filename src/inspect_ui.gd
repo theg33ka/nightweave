@@ -53,7 +53,7 @@ func bind(ui)->void:
 	shade.color=Color("#070a14d7");shade.mouse_filter=Control.MOUSE_FILTER_STOP
 	host.panel(inv,Rect2(22,21,1236,678),Color("#111b2ef8"),Color("#6881a8"),22)
 	host.txt(inv,"ИНВЕНТАРЬ  /  ТЕКУЩИЙ ЗАБЕГ",44,32,880,43,33,TEXT)
-	host.txt(inv,"Бой продолжается. Наведи курсор на значок, чтобы увидеть эффект. Tab закрывает инвентарь.",46,79,945,25,15,DIM)
+	host.txt(inv,"Бой приостановлен. Наведи курсор на значок, чтобы увидеть эффект. Tab закрывает инвентарь.",46,79,945,25,15,DIM)
 	var close:Button=host.btn(inv,"Закрыть  ·  Tab",1056,42,174,42,func():close_inventory())
 	close.focus_mode=Control.FOCUS_NONE
 	inv.hide()
@@ -254,13 +254,13 @@ func toggle_inventory()->void:
 	opened=true;inv.visible=true;hide_tip();inv_sig=""
 	for b in strip_buttons:
 		if is_instance_valid(b):b.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	_refresh_inventory();host.sound_action.emit("open")
+	_refresh_inventory();host.sound_action.emit("open");host.action.emit("inventory_state",true);host._sync_offer_visibility()
 func close_inventory()->void:
 	if not opened:return
 	opened=false;inv.hide();hide_tip()
 	for b in strip_buttons:
 		if is_instance_valid(b):b.mouse_filter=Control.MOUSE_FILTER_STOP if held else Control.MOUSE_FILTER_IGNORE
-	host.sound_action.emit("close")
+	host.sound_action.emit("close");host.action.emit("inventory_state",false);host._sync_offer_visibility()
 func pointer_over()->bool:
 	return opened or (held and is_instance_valid(strip) and strip.visible and strip.get_global_rect().has_point(get_global_mouse_position()))
 
@@ -309,7 +309,7 @@ func _make_pane(id:int,p:Dictionary,level:int,rect:Rect2)->Dictionary:
 		var lx:=21.+float(i%2)*col_w;var ly:=111.+float(floori(float(i)/2.))*26.
 		var l:Label=host.txt(root_panel,"",lx,ly,col_w-8,25,14,TEXT)
 		fields.append(l)
-	host.txt(root_panel,"* Сравнение с ур. 1. Залп — суммарный урон при всех попаданиях.",20,243,w-40,20,12,DIM)
+	host.txt(root_panel,"* Сравнение с ур. 1. Урон зависит от числа задетых врагов.",20,243,w-40,20,12,DIM)
 	var entries:=_entries(p,level)
 	host.txt(root_panel,("ВЗЯТЫЕ НАВЫКИ  ·  %d"%entries.size())+("  ·  Старые очки: %d"%int(p.get("migration_credits",0)) if int(p.get("migration_credits",0))>0 else "  ·  прокрутка"),14,273,w-28,25,15,COMMON)
 	var scroll:=ScrollContainer.new();root_panel.add_child(scroll);scroll.position=Vector2(12,302);scroll.size=Vector2(w-24,252)
@@ -350,11 +350,11 @@ func _update_stats(pane:Dictionary,p:Dictionary,level:int)->void:
 	var conditional:=float(st.get("conditional_damage_bonus_pct",0.))
 	var entries:Array=[
 		"%.1f %s  (%+.0f%%*)"%[float(st.attack_damage),str(st.get("attack_damage_label","за удар")),float(st.get("damage_bonus_pct",0.))],
-		"Залп %.1f  (%+.0f%%*)"%[float(st.get("attack_nominal_total",st.attack_damage)),float(st.get("damage_total_bonus_pct",st.get("damage_bonus_pct",0.)))],
-		"Интервал %.2f с  ·  Заряды: %d"%[float(st.attack_interval),int(st.charges)],
+		"Удар %.1f  (%+.0f%%*)"%[float(st.get("attack_nominal_total",st.attack_damage)),float(st.get("damage_total_bonus_pct",st.get("damage_bonus_pct",0.)))],
+		"Цикл способности %.2f с"%float(st.attack_interval),
 		"Скорость %.0f  (%+.0f%%*)"%[float(st.speed),float(st.get("speed_bonus_pct",0.))],
 		"Сбор %.0f  ·  Дальность %.0f%s"%[float(st.magnet),float(st.reach),(" / %.0f"%float(st.effect_reach)) if absf(float(st.get("effect_reach",st.reach))-float(st.reach))>.01 else ""],
-		"Крит %.0f%%  ·  Перезарядка %.2f с"%[float(st.crit)*100.,float(st.reload)],
+		"Крит %.0f%%  ·  Цикл %.2f с"%[float(st.crit)*100.,float(st.reload)],
 		"Сила способности %.1f  (%+.0f%%*)"%[float(st.signature_strength),float(st.get("signature_bonus_pct",0.))],
 		"Способность: раз в %.2f с"%float(st.signature_cd),
 		"Здоровье +%.2f/с  ·  Ниже 35%%: урон +%.0f%%"%[float(st.regen),conditional],

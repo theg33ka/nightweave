@@ -385,9 +385,7 @@ func observe(f:Dictionary,listener_id:int)->void:
 		elif float(p.get("hp",0.))<float(old.get("hp",0.))-.01:_item(q,"hurt",tag,offset,trim)
 		if int(p.get("form_mask",0))!=int(old.get("form_mask",0)):_item(q,"evolve",tag,offset,trim)
 		if down:continue
-		if int(p.get("fired",0))>int(old.get("fired",0)):_item(q,str(SLOT_CUES[role][slot]),tag,offset,trim)
 		if int(p.get("cast_serial",0))>int(old.get("cast_serial",0)):_item(q,str(CAST_CUES[role]),tag,offset,trim)
-		if local and float(p.get("reloading",0.))>0. and float(old.get("reloading",0.))<=0.:_item(q,"reload")
 		if local and p.get("moving",false):
 			var moved:=Vector2(p.p).distance_to(Vector2(old.p))
 			if moved<55.:step_travel+=moved

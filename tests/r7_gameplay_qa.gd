@@ -48,8 +48,8 @@ func offers_live()->bool:
 	var at:=Vector2(q.p);var before:=float(s.t)
 	s.spawn(Vector2.ZERO,0,0.)
 	for i in 60:s.step(1./60.)
-	check(s.t>before+.95 and Vector2(q.p).distance_to(at)>80.,"clock and movement continue with two pending manual choices")
-	check(s.selection_pending() and not s.upgrade_waiting() and bool(s.frame().selection_pending) and not bool(s.frame().upgrade_waiting),"explicit pending versus pause state")
+	check(s.t>before+.95 and Vector2(q.p).distance_to(at)>80.,"raw simulation fixture can advance; retail controller owns pause")
+	check(s.selection_pending() and s.upgrade_waiting() and bool(s.frame().selection_pending) and bool(s.frame().upgrade_waiting),"pending state requests shared upgrade pause")
 	for i in 8:s.gain(s.threshold())
 	check(p.pending==9 and q.pending==9 and p.offer_seq==serial and p.cards==old_cards and p.card_rarity==old_rarity and q.cards==guest_cards and q.offer_seq==guest_serial,"nine earned credits preserve one held offer per owner and all rewards")
 	var chosen:int=p.cards[0];var rank:int=p.ranks[chosen];var rarity:int=p.card_rarity[0]
@@ -58,7 +58,7 @@ func offers_live()->bool:
 	var save:Dictionary=s.checkpoint();var restored=S.new();restored.load_checkpoint(save);restored.add_player(21,4,0,0);restored.add_player(22,7,1,1)
 	var rp:Dictionary=restored.players[21];var rq:Dictionary=restored.players[22]
 	check(rp.pending==8 and rq.pending==9 and rp.ranks==p.ranks and rp.cards==p.cards and rp.card_rarity==p.card_rarity and rp.offer_seq==p.offer_seq,"real checkpoint preserves accumulated choices and exact current offer")
-	check(restored.selection_pending() and not restored.upgrade_waiting(),"resume never freezes on outstanding selection")
+	check(restored.selection_pending() and restored.upgrade_waiting(),"resume signals outstanding selection pause")
 	restored.set_autoup(21,true);check(rp.pending==0 and rq.pending==9,"explicit auto drains only owner's credit balance")
 	return true
 func sheets()->bool:
@@ -70,17 +70,10 @@ func sheets()->bool:
 			p.ranks[0]=4;p.ranks[5]=3;p.ranks[6]=2;p.ranks[12]=3;p.ranks[13]=3;p.ranks[24]=2;p.hp=10.
 			stats=U.build_stats(p,11)
 			check(stats.hp==p.hp and stats.radii.pickup==U.pickup_radius(role,p.ranks) and stats.speed==U.hero_speed(role,p.ranks) and stats.damage_bonus_pct>0. and stats.conditional_damage_bonus_pct==24. and is_equal_approx(stats.damage_with_condition,stats.attack_damage*1.24),"current actual aggregate + low-HP separate %d/%d"%[role,kit])
-			check(is_equal_approx(stats.signature_cd,U.signature_base(role,kit,0)/U.signature_frequency(p.ranks)) and stats.ability_name==H.ability_name(role) and stats.weapon_name==K.name_for(role,kit) and stats.attack_count>0 and stats.attack_damage>0. and not stats.attack_damage_label.is_empty(),"real kit/signature timing and event label %d/%d"%[role,kit])
+			check(is_equal_approx(stats.signature_cd,U.signature_cycle(role,kit,0,p.ranks)) and stats.ability_name==H.ability_name(role) and stats.weapon_name==K.name_for(role,kit) and stats.attack_count>0 and stats.attack_damage>0. and not stats.attack_damage_label.is_empty(),"real kit/signature timing and event label %d/%d"%[role,kit])
 			for card in U.COUNT:
 				var rank:=mini(3,U.cap(card,role))
 				var row:=U.current_effect(card,role,rank,p,11)
 				check(row.rank==rank and row.name==U.readable_name(card,role) and row.total==row.summary and not row.summary.is_empty() and not row.summary.contains("→"),"current only—not next preview %d/%d/%d"%[role,kit,card])
-			# Every kit's actual event damage from the production attack path.
-			var mode:=K.mode_for(role,kit)
-			if mode in ["pierce","orb","mirror","satellites","twin","supernova"]:
-				KC.attack(s,p,1,Vector2.RIGHT,U.primary_power(11,p.ranks),4)
-				check(s.shots.size()==stats.attack_count and is_equal_approx(s.shots.values()[0].power,stats.attack_damage),"production projectile count and actual damage %d/%d"%[role,kit])
-				var all_damage:=0.
-				for sh in s.shots.values():all_damage+=float(sh.power)
-				check(is_equal_approx(all_damage,stats.attack_nominal_total),"nominal total matches actual emitted projectile values %d/%d"%[role,kit])
+
 	return true

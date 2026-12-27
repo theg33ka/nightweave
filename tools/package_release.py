@@ -47,7 +47,7 @@ def build(editor, output, tag):
     payload.mkdir()
     prefix = [editor, "--headless", "--path", ROOT]
     run(prefix + ["--import"], 600)
-    for script in ("release_updates_qa.gd", "encounter_rules_qa.gd", "r7_class_qa.gd", "r7_gameplay_qa.gd", "sfx_r5_qa.gd"):
+    for script in ("release_updates_qa.gd", "encounter_rules_qa.gd", "r7_class_qa.gd", "r7_gameplay_qa.gd", "r8_identity_qa.gd", "sfx_r5_qa.gd"):
         run(prefix + ["--script", f"res://tests/{script}"])
     exe = payload / GAME_EXE
     run(prefix + ["--export-release", "Windows Desktop", exe], 600)

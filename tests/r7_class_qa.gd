@@ -31,8 +31,8 @@ func availability()->bool:
 		check(U.available_cards(role).size()>=15 and active.has(27+2*role) and active.has(28+2*role) and not unique.has(active),"actual role-exclusive pool and two new unique cards")
 		unique.append(active)
 		check(not U.eligible(28+2*role,p),"new branch requires own first trait")
-		s.gain(s.threshold())
-		check(p.cards.has(27+2*role),"own new active is a real available early personal option")
+		while s.lv<3:s.gain(s.threshold())
+		check(p.ranks[27+2*role]==1 and not p.cards.has(27+2*role),"own support automatically unlocked at level three")
 		for i in 25:
 			for card in p.cards:check(U.allowed_for(int(card),role),"actual seeded offer never includes foreign active")
 			if p.cards.is_empty():break
@@ -82,7 +82,8 @@ func traits()->bool:
 	s=arena(7);p=s.players[1];p.ranks[41]=2;p.ranks[42]=2;m=mob(s,Vector2(300,0));mid=mob(s,Vector2(150,0));between=mob(s,Vector2(300,50));s.primary_hit(1,m,1.,Vector2.ZERO);old=float(s.mobs[mid].hp)
 	check(fx(s,"scan") and s.mobs[mid].hp==old,"Vega real locked tell before damage")
 	T.tick(s,p,1,.8,Vector2.ZERO);check(s.mobs[mid].hp<old and s.mobs[between].hp<1000. and fx(s,"line"),"Vega delayed locked beam + actual perpendicular branch")
-	p.ranks[4]=3;p.ranks[9]=3;p.fired=3;p.cd=0.;p.reloading=0.;p.clip=2;s.set_input(1,Vector2.ZERO,Vector2.RIGHT,false,true);s.update_player(1,.01)
+	p.ranks[4]=3;p.ranks[9]=3;p.fired=3;p.hero.star_cd=0.;s.set_input(1,Vector2.ZERO,Vector2.RIGHT,false,true)
+	for j in 35:s.t+=1./60.;s.update_player(1,1./60.)
 	var extra:=false;for sh in s.shots.values():if int(sh.pierce)==3:extra=true
 	check(extra,"Vega exclusive link adds real extra pierce to every fourth lance")
 	return true

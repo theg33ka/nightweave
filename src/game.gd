@@ -9,11 +9,12 @@ const Discovery=preload("res://net/lan_discovery.gd")
 const ReleaseUpdates = preload("res://src/release_updates.gd")
 var release_updates: Node
 const PORT:=27841
-const VER:=7
+const VER:=8
+const Lobby=preload("res://src/coop_lobby.gd")
 # Revised progression is still save schema v2, but R6 owns its own checkpoint.
 const LEGACY_R5_SAVE:="user://midnight-heroes.watch"
 const LEGACY_SAVE:="user://midnight-heroes-r6.watch"
-const SAVE:="user://midnight-heroes-r7.watch"
+const SAVE:="user://midnight-heroes-r8.watch"
 const PREF:="user://nightweave.cfg"
 var sim
 var ui
@@ -24,10 +25,14 @@ var lan:=Discovery.new()
 var mode:="menu"
 var state:="menu"
 var local_role:=0
+var lobby_state:=Lobby.new()
+var lobby_view:Dictionary={}
+var lobby_note:=""
 var myid:=1
 var address:=""
 var auto_aim:=true
 var current:Dictionary={}
+var view_serial:=0
 var muted:=false
 var wide:=false
 var ctr:=0
@@ -118,6 +123,12 @@ func _action(cmd:String,v:Variant)->void:
 		"join":
 			if v.size()>2 and int(v[2])>=1024:game_port=int(v[2])
 			start_join(str(v[0]),int(v[1]))
+		"lobby_pick":
+			if mode=="host":_lobby_select(1,int(v[0]),int(v[1]))
+			elif mode=="client" and state=="lobby":lobby_pick.rpc_id(1,int(v[0]),int(v[1]))
+		"lobby_ready":
+			if mode=="host":_lobby_ready(1,bool(v))
+			elif mode=="client" and state=="lobby":lobby_ready.rpc_id(1,bool(v))
 		"exit":leave("Контрольная точка сохранена у хоста." if state=="run" and mode!="client" else "",true)
 		"defeat_menu":leave("Забег окончен.",false)
 		"ready":gate.set_manual(false)
@@ -126,6 +137,7 @@ func _action(cmd:String,v:Variant)->void:
 		"wide":
 			wide=not wide;update_display();pref();_show_menu("");ui.settings(muted)
 		"upgrade":choose_offer(int(v))
+		"inventory_state":gate.set_inventory(bool(v))
 		"quit":
 			save_game()
 			sfx.halt()
@@ -160,8 +172,7 @@ func update_display()->void:
 func save_path()->String:return SAVE if qa_role.is_empty() else qa_dir.path_join("save-"+qa_role+".watch")
 func read_save()->Dictionary:
 	if not qa_role.is_empty():return read_checkpoint_pair(save_path())
-	var previous:=LEGACY_SAVE if FileAccess.file_exists(LEGACY_SAVE) or FileAccess.file_exists(LEGACY_SAVE+".prev") else LEGACY_R5_SAVE
-	return read_checkpoint_pair(save_path(),previous)
+	return read_checkpoint_pair(save_path())
 
 # Read-only migration: if no R6 checkpoint exists, continue a compatible R5
 # checkpoint in R6. The first R6 save uses SAVE, leaving the legacy file intact.
@@ -184,6 +195,7 @@ static func read_checkpoint_pair(primary:String,legacy:String="")->Dictionary:
 
 func save_game()->void:
 	if sim==null or mode not in ["solo","host"] or sim.players.is_empty() or state=="defeated" or sim.defeated:return
+	if state=="lobby" and not checkpoint_owned:return
 	var save_data:Dictionary=sim.checkpoint();save_data.mode=mode
 	if _write_checkpoint(save_data):
 		checkpoint_owned=true;last_selection_key=_selection_key()
@@ -226,7 +238,11 @@ func start_host(role:int,resume:bool)->void:
 	sim=Sim.new()
 	if resume:sim.load_checkpoint(read_save())
 	sim.add_player(1,role,0,ui.armory)
-	ui.lobby(true,"Друг вводит этот IP: %s\nUDP %d • одна сеть или VPN.\nКак только друг подключится, начнём." % [local_ips(),game_port])
+	lobby_state=Lobby.new()
+	lobby_state.add(1,int(sim.players[1].role),int(sim.players[1].weapon),resume)
+	lobby_note="IP: %s  •  UDP %d"%[local_ips(),game_port]
+	_publish_lobby()
+
 func start_join(raw:String,role:int)->void:
 	var a:=raw.strip_edges()
 	if a.is_empty():ui.notice("Введи LAN- или VPN-адрес друга.");return
@@ -244,11 +260,20 @@ func _connected()->void:
 	hello.rpc_id(1,VER,local_role,ui.armory)
 func _peer_left(id:int)->void:
 	last_input.erase(id)
-	if mode!="host" or sim==null or not sim.players.has(id) or state=="defeated":return
+	if mode!="host" or sim==null or state=="defeated":return
+	if state=="lobby":
+		lobby_state.entries.erase(id)
+		lobby_state.ready(1,false)
+		_publish_lobby()
+		return
+	if not sim.players.has(id):return
 	sim.remove_player(id)
 	save_game()
 	gate.end_session();sfx.halt();art.hide();state="lobby"
-	ui.lobby(true,"Друг вышел. Забег сохранён. Можно подключиться снова по адресу %s (UDP %d)." % [local_ips(),game_port])
+	lobby_state=Lobby.new()
+	lobby_state.add(1,int(sim.players[1].role),int(sim.players[1].weapon),true)
+	lobby_note="Друг вышел. Забег сохранён. IP: %s • UDP %d"%[local_ips(),game_port]
+	_publish_lobby()
 func leave(msg:String,save:bool)->void:
 	if state=="leaving":return
 	if save:save_game()
@@ -268,10 +293,56 @@ func hello(version:int,role:int,arm:int)->void:
 	if version!=VER:
 		reject_join.rpc_id(id,"Разные версии Nightweave. Скачайте одинаковый архив.")
 		return
-	if sim.players.size()>1:return
-	sim.add_player(id,clampi(role,0,7),1,clampi(arm,0,2))
+	if lobby_state.entries.has(id) or lobby_state.entries.size()>1:return
+	var saved:Variant=sim.owner_stats[1]
+	if saved is Dictionary:
+		lobby_state.add(id,int(saved.role),int(saved.weapon),true)
+	else:
+		lobby_state.add(id,role,arm)
+	_publish_lobby()
+
+func _publish_lobby()->void:
+	if mode!="host" or state!="lobby":return
+	lobby_view=lobby_state.entries.duplicate(true)
+	if lobby_view.has(1):local_role=maxi(0,int(lobby_view[1].role))
+	ui.selection_lobby(lobby_view,1,lobby_note)
+	for id in multiplayer.get_peers():
+		if lobby_view.has(id):lobby_update.rpc_id(id,lobby_view,lobby_note)
+
+@rpc("authority","call_remote","reliable",0)
+func lobby_update(entries:Dictionary,note:String)->void:
+	if mode!="client" or state not in ["connecting","lobby"]:return
+	state="lobby";lobby_view=entries;ui.selection_lobby(entries,myid,note)
+
+@rpc("any_peer","call_remote","reliable",0)
+func lobby_pick(role:int,arm:int)->void:
+	_lobby_select(multiplayer.get_remote_sender_id(),role,arm)
+
+func _lobby_select(id:int,role:int,arm:int)->void:
+	if mode!="host" or state!="lobby":return
+	lobby_state.select(id,role,arm)
+	_publish_lobby()
+
+@rpc("any_peer","call_remote","reliable",0)
+func lobby_ready(value:bool)->void:
+	_lobby_ready(multiplayer.get_remote_sender_id(),value)
+
+func _lobby_ready(id:int,value:bool)->void:
+	if mode!="host" or state!="lobby" or not lobby_state.ready(id,value):return
+	_publish_lobby()
+	if not lobby_state.can_start():return
+	var host:Dictionary=lobby_state.entries[1]
+	var guest_id:=-1
+	for key in lobby_state.entries:
+		if int(key)!=1:guest_id=int(key)
+	if guest_id<0 or not guest_id in multiplayer.get_peers():return
+	var guest:Dictionary=lobby_state.entries[guest_id]
+	if not host.locked:
+		sim=Sim.new()
+		sim.add_player(1,int(host.role),0,int(host.arm))
+	sim.add_player(guest_id,int(guest.role),1,int(guest.arm))
 	var start:Dictionary=sim.frame()
-	begin_remote.rpc_id(id,start)
+	begin_remote.rpc_id(guest_id,start)
 	engage(start)
 
 @rpc("authority","call_remote","reliable",0)
@@ -281,7 +352,7 @@ func reject_join(reason:String)->void:
 @rpc("authority","call_remote","reliable",0)
 func begin_remote(first:Dictionary)->void:
 	if mode!="client":return
-	if state=="connecting":engage(first)
+	if state=="lobby":engage(first)
 	elif state=="run" and bool(first.get("defeated",false)):
 		# Reuse the existing reliable RPC so older builds keep the same
 		# RPC signature set and can receive the explicit version rejection.
@@ -292,11 +363,12 @@ func begin_remote(first:Dictionary)->void:
 		current=frame;last_packet_ms=Time.get_ticks_msec()
 		present(0.)
 func engage(first:Dictionary)->void:
-	state="run";current=first;ctr=0;save_clock=0.;last_packet_ms=Time.get_ticks_msec();last_selection_key=_selection_key()
+	state="run";current=first;view_serial=0;ctr=0;save_clock=0.;last_packet_ms=Time.get_ticks_msec();last_selection_key=_selection_key()
 	ui.enter();art.show();ui.render(current,myid,auto_aim,mode_text())
 	sfx.fresh(current)
 	art.set_frame(current,myid)
 	gate.begin_session()
+	if mode!="client":gate.set_upgrade(sim.selection_pending())
 	_pause_changed()
 
 func mode_text()->String:return "Соло" if mode=="solo" else "Кооп • 2"
@@ -304,8 +376,6 @@ func _pause_changed()->void:
 	if state!="run":return
 	var status:Dictionary=gate.get_status()
 	ui.pause_view(status)
-	if gate.blocks_simulation():
-		inspect_held=false;alt_event_down=false;ui.set_inspect(false);ui.close_inventory()
 	sfx.pause_gate(status)
 	if art.has_method("set_frozen"):art.set_frozen(gate.blocks_simulation())
 	_update_mouse_mode()
@@ -323,9 +393,16 @@ func snapshot(buf:PackedByteArray)->void:
 	if mode!="client" or state!="run":return
 	var frame:Dictionary=Wire.unpack(buf)
 	if frame.is_empty():return
-	if frame.get("tick",-1)<current.get("tick",-1):return
+	if int(frame.get("view_serial",0))<int(current.get("view_serial",0)) or frame.get("tick",-1)<current.get("tick",-1):return
 	current=frame;last_packet_ms=Time.get_ticks_msec()
-	if not gate.blocks_simulation():present(.05)
+	present(.05)
+@rpc("authority","call_remote","reliable",0)
+func selection_snapshot(buf:PackedByteArray)->void:
+	if mode!="client" or state!="run":return
+	var frame:Dictionary=Wire.unpack(buf)
+	if frame.is_empty() or int(frame.get("view_serial",0))<int(current.get("view_serial",0)) or int(frame.get("tick",-1))<int(current.get("tick",-1)):return
+	current=frame;last_packet_ms=Time.get_ticks_msec();present(0.)
+
 func present(_dt:float)->void:
 	art.set_frame(current,myid)
 	art.set_frozen(gate.blocks_simulation() or bool(current.get("defeated",false)))
@@ -359,7 +436,9 @@ func _exit_tree()->void:
 	lan.close()
 
 func _process(dt:float)->void:
-	var held:bool=state=="run" and not gate.blocks_simulation() and (DisplayServer.get_name()=="headless" or get_window().has_focus()) and (alt_event_down or Input.is_key_pressed(KEY_ALT) or Input.is_physical_key_pressed(KEY_ALT))
+	var focused:bool=DisplayServer.get_name()=="headless" or get_window().has_focus()
+	if not focused:alt_event_down=false
+	var held:bool=state=="run" and focused and (alt_event_down or Input.is_key_pressed(KEY_ALT) or Input.is_physical_key_pressed(KEY_ALT))
 	if held!=inspect_held:inspect_held=held;ui.set_inspect(held)
 	_update_mouse_mode()
 	if qa_role.is_empty():
@@ -371,9 +450,10 @@ func _process(dt:float)->void:
 		if connect_clock>12.:leave("Хост не ответил. Нужен IP из его комнаты и доступ к UDP %d."%game_port,false)
 	if not qa_role.is_empty():_qa_tick(dt)
 
-func _publish_frame(send_to_peers:bool=true,dt:float=0.)->void:
+func _publish_frame(send_to_peers:bool=true,dt:float=0.,reliable:bool=false)->void:
 	if sim==null:return
-	current=sim.frame()
+	current=sim.frame();view_serial+=1;current["view_serial"]=view_serial
+	if mode!="client":gate.set_upgrade(sim.selection_pending())
 	# Terminal state is reliable, independent of the last lossy snapshot.
 	if bool(current.get("defeated",false)) and mode=="host":
 		for id in multiplayer.get_peers():
@@ -382,13 +462,14 @@ func _publish_frame(send_to_peers:bool=true,dt:float=0.)->void:
 	if state=="defeated":return
 	if send_to_peers and mode=="host":
 		for id in multiplayer.get_peers():
-			if current.players.has(id):snapshot.rpc_id(id,Wire.pack(current,id))
+			if current.players.has(id):
+				var packet:PackedByteArray=Wire.pack(current,id)
+				if reliable:selection_snapshot.rpc_id(id,packet)
+				else:snapshot.rpc_id(id,packet)
 
 func _physics_process(dt:float)->void:
 	if state!="run" or gate.blocks_simulation():return
 	ctr+=1
-	# Upgrade offers are deliberately non-modal. Both peers keep moving,
-	# fighting and advancing authoritative time while an offer is pending.
 	var move:=Vector2(
 		float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
 		float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
@@ -401,7 +482,13 @@ func _physics_process(dt:float)->void:
 		if ctr%2==0:input_packet.rpc_id(1,ctr,move,preserve_orientation,auto_aim,fire)
 	else:
 		sim.set_input(1,move,preserve_orientation,auto_aim,fire)
+		# Freeze at the first authority tick that earns an offer; publish a
+		# reliable frame so choices can never be lost while simulation is paused.
+		if sim.selection_pending():
+			_publish_frame(true,0.,true);return
 		sim.step(dt)
+		if sim.selection_pending():
+			_publish_frame(true,dt,true);save_game();return
 		if sim.defeated:
 			_publish_frame(true,dt);return
 		if ctr%2==0:_publish_frame(ctr%4==0,dt*2)
@@ -419,17 +506,17 @@ func _input(ev:InputEvent)->void:
 		# Track press/release events, but never consume Alt: Windows keeps its
 		# own shortcuts, including Alt+Tab. Focus pause resets the latch.
 		alt_event_down=ev.pressed
-		if state=="run" and not gate.blocks_simulation():
+		if state=="run":
 			inspect_held=ev.pressed;ui.set_inspect(inspect_held);_update_mouse_mode()
 		return
-	if state!="run" or gate.blocks_simulation() or not ev.pressed or ev.echo:return
+	if state!="run" or not ev.pressed or ev.echo:return
 	# Preserve system chords, especially OS Alt+Tab. Top-row choice keys
 	# remain usable while holding Alt to inspect the live offer.
 	if ev.ctrl_pressed or ev.meta_pressed:return
 	if key==KEY_TAB:
 		if ev.alt_pressed or alt_event_down or Input.is_key_pressed(KEY_ALT):return
 		ui.toggle_inventory();_update_mouse_mode();get_viewport().set_input_as_handled()
-	elif key in [KEY_1,KEY_2,KEY_3] and not ui.inventory_open() and current.players.has(myid):
+	elif key in [KEY_1,KEY_2,KEY_3] and gate.permits_selection() and not ui.inventory_open() and current.players.has(myid):
 		var own:Dictionary=current.players[myid]
 		var index:int=key-KEY_1
 		var offers:Array=own.evolve if not own.evolve.is_empty() else own.cards
@@ -445,7 +532,7 @@ func _unhandled_key_input(ev:InputEvent)->void:
 		return
 	if state=="defeated" and key==KEY_ESCAPE:
 		leave("Забег окончен.",false);get_viewport().set_input_as_handled();return
-	if state!="run" or gate.blocks_simulation():return
+	if state!="run" or not gate.permits_selection():return
 	if key==KEY_F:
 		auto_aim=not auto_aim;pref()
 	elif key==KEY_K:
@@ -453,35 +540,35 @@ func _unhandled_key_input(ev:InputEvent)->void:
 			var on=not current.players[myid].autoup
 			if mode=="client":option.rpc_id(1,on)
 			else:
-				sim.set_autoup(myid,on);_publish_frame();save_game()
+				sim.set_autoup(myid,on);_publish_frame(true,0.,true);save_game()
 func choose_offer(i:int)->void:
-	if state!="run" or gate.blocks_simulation() or not current.players.has(myid):return
+	if state!="run" or not gate.permits_selection() or ui.inventory_open() or not current.players.has(myid):return
 	var p:Dictionary=current.players[myid]
 	var evolution:Array=p.get("evolve",[])
 	if not evolution.is_empty():
 		if i<0 or i>=evolution.size():return
 		if mode=="client":form_request.rpc_id(1,int(evolution[i]))
 		else:
-			sim.choose_form(myid,int(evolution[i]));_publish_frame();save_game()
+			sim.choose_form(myid,int(evolution[i]));_publish_frame(true,0.,true);save_game()
 		return
 	var cards:Array=p.cards
 	if i<0 or i>=cards.size():return
 	if mode=="client":card_request.rpc_id(1,int(cards[i]),int(p.get("offer_seq",-1)))
 	else:
-		sim.choose(myid,int(cards[i]),int(p.get("offer_seq",-1)));_publish_frame();save_game()
+		sim.choose(myid,int(cards[i]),int(p.get("offer_seq",-1)));_publish_frame(true,0.,true);save_game()
 
 @rpc("any_peer","call_remote","reliable",0)
 func option(on:bool)->void:
-	if mode=="host" and state=="run" and not gate.blocks_simulation():
-		sim.set_autoup(multiplayer.get_remote_sender_id(),on);_publish_frame();save_game()
+	if mode=="host" and state=="run" and gate.permits_selection():
+		sim.set_autoup(multiplayer.get_remote_sender_id(),on);_publish_frame(true,0.,true);save_game()
 @rpc("any_peer","call_remote","reliable",0)
 func form_request(index:int)->void:
-	if mode=="host" and state=="run" and not gate.blocks_simulation():
-		sim.choose_form(multiplayer.get_remote_sender_id(),index);_publish_frame();save_game()
+	if mode=="host" and state=="run" and gate.permits_selection():
+		sim.choose_form(multiplayer.get_remote_sender_id(),index);_publish_frame(true,0.,true);save_game()
 @rpc("any_peer","call_remote","reliable",0)
 func card_request(card:int,serial:int)->void:
-	if mode=="host" and state=="run" and not gate.blocks_simulation():
-		sim.choose(multiplayer.get_remote_sender_id(),card,serial);_publish_frame();save_game()
+	if mode=="host" and state=="run" and gate.permits_selection():
+		sim.choose(multiplayer.get_remote_sender_id(),card,serial);_publish_frame(true,0.,true);save_game()
 
 func _qa_begin()->void:
 	if qa_role=="release_visual":
@@ -550,6 +637,10 @@ func _qa_tick(dt:float)->void:
 		if guest.get("role",-1)!=7 or guest.get("weapon",-1)!=2 or guest.get("form_mask",0)!=4:push_error("Lost guest hero, weapon or evolution");get_tree().quit(5);return
 		_qa_note("rejoined");_qa_note("done");qa_stage=9
 	if qa_s>48.0:push_error("QA timeout state=%s stage=%d"%[state,qa_stage]);get_tree().quit(4);return
+	if state=="lobby" and qa_role in ["host","join"]:
+		if lobby_view.size()==2 and lobby_view.has(myid) and not lobby_view[myid].ready:
+			for button in ui.base.find_children("*","Button",true,false):
+				if button.name=="LobbyReady" and not button.disabled:button.pressed.emit();break
 	if state!="run" or current.is_empty():return
 	var now:float=current.t
 	if qa_role=="solo":
@@ -588,13 +679,14 @@ func _qa_tick(dt:float)->void:
 			for id in sim.players:
 				if int(id)!=1 and not sim.players[id].autoup:
 					while sim.lv<5:sim.gain(sim.threshold())
+					_publish_frame(true,0.,true)
 					_qa_note("hero_milestone");break
 		if qa_role=="join" and current.players[myid].evolve.size()==3 and not qa_form_sent:
 			if qa_choice_start<0.:
-				qa_choice_start=now;qa_choice_serial=int(current.players[myid].offer_seq)
-			elif now>=qa_choice_start+.55:
-				if int(current.players[myid].offer_seq)!=qa_choice_serial:push_error("Offer changed while pending");get_tree().quit(6);return
-				qa_form_sent=true;_qa_note("choice_time_live")
+				qa_choice_start=qa_s;qa_tip_time=now;qa_choice_serial=int(current.players[myid].offer_seq)
+			elif qa_s>=qa_choice_start+.55:
+				if not is_equal_approx(now,qa_tip_time) or int(current.players[myid].offer_seq)!=qa_choice_serial:push_error("Offer or frozen clock changed while pending");get_tree().quit(6);return
+				qa_form_sent=true;_qa_note("choice_time_frozen")
 				if not ui.cards.visible or not ui.slots[2].visible:push_error("Missing form card");get_tree().quit(6);return
 				ui.slots[2].pressed.emit()
 		if qa_role=="join" and int(current.players[myid].form_mask)==4 and not _qa_exists("join","hero_selected"):
@@ -650,7 +742,7 @@ func _qa_release_visual()->void:
 	await get_tree().process_frame
 	if not _qa_visual_check(_qa_visual_button("Создать кооп") and state=="lobby", "ordinary host creation"):return
 	if not _qa_visual_check(await _qa_visual_shot("04-lobby"),"actual listening lobby"):return
-	if not _qa_visual_check(_qa_visual_button("Назад в меню") and state=="menu", "lobby back"):return
+	if not _qa_visual_check(_qa_visual_button("Назад") and state=="menu", "lobby back"):return
 	if not _qa_visual_check(_qa_visual_button("Играть соло") and state=="run", "ordinary Solo entry"):return
 	await get_tree().create_timer(.25).timeout
 	var start:Vector2=sim.players[myid].p
@@ -679,7 +771,7 @@ func _qa_release_visual()->void:
 	Input.parse_input_event(offer_move)
 	await get_tree().create_timer(.4).timeout
 	offer_move.pressed=false;Input.parse_input_event(offer_move)
-	if not _qa_visual_check(sim.t>stamp+.15 and int(p.offer_seq)==serial and int(p.cards[0])==card and offer_pos.distance_to(p.p)>8.,"live time and movement with stable visible offer"):return
+	if not _qa_visual_check(is_equal_approx(sim.t,stamp) and int(p.offer_seq)==serial and int(p.cards[0])==card and offer_pos.distance_to(p.p)<.01,"time and movement frozen with stable visible offer"):return
 	var fake_chord:=InputEventKey.new();fake_chord.keycode=KEY_TAB;fake_chord.physical_keycode=KEY_TAB;fake_chord.pressed=true;fake_chord.alt_pressed=true
 	_input(fake_chord)
 	if not _qa_visual_check(not ui.inventory_open(),"Alt+Tab chord is not inventory") : return
@@ -728,7 +820,7 @@ func _qa_release_late()->void:
 		if sim.t-elapsed>2.:frame_us.append(now-last)
 		last=now
 		max_mobs=maxi(max_mobs,sim.mobs.size())
-		if sim.selection_pending() and ui.cards.visible and ui.slots[0].visible and not gate.blocks_simulation():
+		if sim.selection_pending() and ui.cards.visible and ui.slots[0].visible and gate.permits_selection():
 			if not shot_card:
 				shot_card=await _qa_visual_shot("late-offer");last=Time.get_ticks_usec()
 			ui.slots[0].pressed.emit()

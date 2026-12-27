@@ -38,21 +38,16 @@ func test():
 		for slot in 3:
 			var s=duo(role,slot)
 			s.t=2.;sfx.halt();sfx.fresh(view(s))
-			var cue:String=sfx.SLOT_CUES[role][slot]
+			var cue:String=sfx.CAST_CUES[role]
 			var n:=int(sfx.heard.get(cue,0))
-			s.t+=.21;s.update_player(1,.21)
+			for j in 120:
+				s.t+=1./60.;s.update_player(1,1./60.)
+				if int(s.players[1].get("cast_serial",0))>0:break
 			var packet:Dictionary=view(s)
-			check(int(packet.players[1].get("fired",-1))==1, "shot counter missing %s/%s"%[role,slot])
+			check(int(packet.players[1].get("cast_serial",0))==1, "primary signature counter %s/%s"%[role,slot])
 			sfx.observe(packet,2);sfx.observe(packet,2)
-			check(int(sfx.heard.get(cue,0))==n+1,"real remote shot exactly once %s/%s"%[role,slot])
-		var s=duo(role,0)
-		s.t=3.;sfx.halt();sfx.fresh(view(s));var cue:String=sfx.CAST_CUES[role];var n:=int(sfx.heard.get(cue,0))
-		var p:Dictionary=s.players[1]
-		Powers.advance(s,p,1,1.3,Vector2.RIGHT,{"auto":true,"fire":false})
-		if role==0:Powers.absorb(s,p,1)
-		s.t+=.25
-		sfx.observe(view(s),2)
-		check(int(sfx.heard.get(cue,0))==n+1,"real signature specific sound %d"%role)
+			check(int(sfx.heard.get(cue,0))==n+1,"real remote signature exactly once %s/%s"%[role,slot])
+
 	var s=duo(0,0);s.t=10.;sfx.halt();sfx.fresh(view(s))
 	var old:Dictionary=sfx.heard.duplicate()
 	sfx.ui_tick()
@@ -82,7 +77,7 @@ func test():
 	p.p+=Vector2.RIGHT*38.;s.t+=.30;sfx.observe(view(s),2)
 	sfx.halt();p.reloading=0.;p.moving=false;s.t+=.2;sfx.fresh(view(s))
 	p.reloading=.31;s.t+=.27;sfx.observe(view(s),2)
-	for name in ["ui","shard_xp","level","hurt","down","revive","elite","danger","crumble","reload","evolve"]:
+	for name in ["ui","shard_xp","level","hurt","down","revive","elite","danger","crumble","evolve"]:
 		check(int(sfx.heard.get(name,0))>int(old.get(name,0)),"event "+name)
 	sfx.halt()
 	var saved:Dictionary=sfx.heard.duplicate()
