@@ -135,8 +135,23 @@ func _ready()->void:
 	display_font.variation_embolden=0.0
 	base=Control.new()
 	add_child(base)
-	base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	base.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	base.offset_left=-640.;base.offset_right=640.;base.offset_top=-360.;base.offset_bottom=360.
+	get_viewport().size_changed.connect(_layout_edges)
 	base.mouse_filter=Control.MOUSE_FILTER_IGNORE
+
+func _layout_edges()->void:
+	if not playing or not is_instance_valid(hud):return
+	var extra:Vector2=(get_viewport().get_visible_rect().size-Vector2(1280,720))*.5
+	var player:=hud.get_node_or_null("PlayerHUD") as Control
+	if player:player.position=Vector2(12,12)-extra
+	if is_instance_valid(partner_panel):partner_panel.position=Vector2(970,12)+Vector2(extra.x,-extra.y)
+	var timer:=hud.get_node_or_null("TimerHUD") as Control
+	if timer:timer.position=Vector2(516,12)-Vector2(0,extra.y)
+	branch_panel.position=Vector2(12,133)-extra
+	ability_hud.position=Vector2(16,126)-extra
+	hint.position=Vector2(15,685)+Vector2(-extra.x,extra.y)
+	if is_instance_valid(ability_rail):ability_rail.position=Vector2(12,245)-extra
 
 func tone(fill:Color,edge:Color,radius:int=10)->StyleBoxFlat:
 	var st:=StyleBoxFlat.new()
@@ -561,7 +576,7 @@ func _sync_offer_visibility()->void:
 	if not is_instance_valid(upgrade_overlay):return
 	upgrade_overlay.visible=(own_offer_visible or upgrade_pending or upgrade_phase) and not inventory_open() and not (is_instance_valid(veil) and veil.visible)
 	if is_instance_valid(wait_panel):wait_panel.visible=upgrade_overlay.visible and not own_offer_visible
-	if is_instance_valid(ability_rail):ability_rail.visible=not inventory_open()
+	if is_instance_valid(ability_rail):ability_rail.visible=not inventory_open() and not upgrade_overlay.visible
 	if not upgrade_overlay.visible and is_instance_valid(inspector) and inspector.tip_context=="offer":inspector.hide_tip()
 func _choose_rail(i:int)->void:
 	if not own_offer_visible or inventory_open():return
@@ -575,6 +590,11 @@ func _fit_rail_text(l:Label,max_size:int,min_size:int,width:float)->void:
 	var f:Font=l.get_theme_font("font");var fs:=max_size
 	while fs>min_size and f.get_string_size(l.text,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>width:fs-=1
 	l.add_theme_font_size_override("font_size",fs)
+func _fit_card_body(l:Label,maximum:int,minimum:int)->void:
+	var font:Font=l.get_theme_font("font")
+	var fs:=maximum
+	while fs>minimum and font.get_multiline_string_size(l.text,HORIZONTAL_ALIGNMENT_LEFT,l.size.x,fs).y>l.size.y-4.:fs-=1
+	l.add_theme_font_size_override("font_size",fs)
 func _fit_rail_delta(l:Label)->void:
 	l.add_theme_font_size_override("font_size",13)
 	l.clip_text=true;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -587,6 +607,7 @@ func enter()->void:
 	clear();playing=true;hud=layer_control(base)
 	# Essential combat facts remain in a compact safe zone, not over the heroine.
 	var player_panel:=panel(hud,Rect2(12,12,290,111),Color("#10182ae8"),Color("#526581"),15)
+	player_panel.name="PlayerHUD"
 	hud_portrait=picture(player_panel,null,8,8,58,58,true)
 	panel(player_panel,Rect2(74,9,2,57),MINT,MINT,1)
 	health=txt(player_panel,"",84,7,197,27,17,INK)
@@ -595,6 +616,7 @@ func enter()->void:
 	milestone=txt(player_panel,"",83,63,200,19,12,DIM)
 	gear_hud=txt(player_panel,"",8,82,272,24,15,INK)
 	var timer_panel:=panel(hud,Rect2(516,12,248,62),Color("#10182ae8"),Color("#435b78"),17)
+	timer_panel.name="TimerHUD"
 	state_label=txt(timer_panel,"",0,5,248,30,20,MINT);center(state_label)
 	score=txt(timer_panel,"",0,33,248,22,14,DIM);center(score)
 	partner_panel=panel(hud,Rect2(970,12,298,58),Color("#10182ae8"),Color("#526581"),15)
@@ -611,37 +633,34 @@ func enter()->void:
 	hint.add_theme_constant_override("outline_size",4);hint.add_theme_color_override("font_outline_color",BG)
 	# R7: compact live right rail, no fullscreen shade, no focus stealing.
 	upgrade_overlay=layer_control(hud)
-	offer_rail=panel(upgrade_overlay,Rect2(966,82,302,407),Color("#121a2cc9"),Color("#65789766"),12)
-	upgrade_portrait=picture(upgrade_overlay,null,978,88,23,23,true);upgrade_portrait.hide()
-	level_label=txt(upgrade_overlay,"",977,86,280,29,18,MINT)
-	upgrade_info=txt(upgrade_overlay,"",978,113,278,20,13,DIM)
+	var shade:=ColorRect.new();upgrade_overlay.add_child(shade);shade.position=Vector2(-4096,-4096);shade.size=Vector2(9472,8912);shade.color=Color("#070a14db");shade.mouse_filter=Control.MOUSE_FILTER_STOP
+	offer_rail=panel(upgrade_overlay,Rect2(34,89,1212,560),Color("#121a2cf8"),Color("#657897"),18)
+	upgrade_portrait=picture(upgrade_overlay,null,52,115,42,42,true)
+	level_label=txt(upgrade_overlay,"",114,114,1060,36,28,MINT)
+	upgrade_info=txt(upgrade_overlay,"",114,152,1060,28,17,DIM)
 	cards=layer_control(upgrade_overlay)
-	for n in range(3):
+	for n in range(4):
 		var i:=n
-		var b:=btn(cards,"",975,135+n*112,284,106,func():_choose_rail(i),false,false)
+		var b:=btn(cards,"",52+n*296,183,288,448,func():_choose_rail(i),false,false)
 		b.focus_mode=Control.FOCUS_NONE
-		b.mouse_entered.connect(func():_offer_hover(i))
-		b.mouse_exited.connect(func():_offer_exit(i))
 		b.add_theme_stylebox_override("normal",glass(Color("#1a2540"),MINT,12,4));slots.append(b)
-		var accent_plate:=panel(b,Rect2(4,4,276,42),Color("#22304a55"),Color.TRANSPARENT,7)
+		var accent_plate:=panel(b,Rect2(8,8,272,99),Color("#22304a55"),Color.TRANSPARENT,9)
 		card_accents.append(accent_plate)
-		var glyph:=Glyph.new();b.add_child(glyph);glyph.position=Vector2(5,7);glyph.size=Vector2(74,70);glyph.scale=Vector2(.43,.43);glyph.set_compact(true);card_glyphs.append(glyph)
-		var tier:=txt(b,"",41,3,207,18,11,MINT);card_tiers.append(tier)
-		var key:=pill(b,str(i+1),254,4,23,21,MINT);key.add_theme_font_size_override("font_size",13)
-		var title:=txt(b,"",41,20,235,25,16,INK);card_titles.append(title)
-		var category:=txt(b,"",41,43,235,17,12,DIM);category.hide();card_categories.append(category)
-		var ranks:=txt(b,"",10,45,264,19,12,MINT);card_ranks.append(ranks)
-		var delta:=txt(b,"",10,64,264,41,13,INK);delta.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;delta.max_lines_visible=2;delta.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;card_deltas.append(delta)
-		# Full effect/flavor/evolution remain exact data in the Alt tooltip, not truncated in the rail.
+		var glyph:=Glyph.new();b.add_child(glyph);glyph.position=Vector2(18,19);glyph.size=Vector2(74,70);glyph.scale=Vector2.ONE;glyph.set_compact(true);card_glyphs.append(glyph)
+		var tier:=txt(b,"",100,13,170,23,13,MINT);card_tiers.append(tier)
+		var key:=pill(b,str(i+1),244,72,30,26,MINT);key.add_theme_font_size_override("font_size",16)
+		var title:=txt(b,"",100,38,172,54,18,INK);title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;card_titles.append(title)
+		var category:=txt(b,"",15,111,258,23,13,DIM);card_categories.append(category)
+		var ranks:=txt(b,"",15,136,258,32,14,MINT);ranks.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;card_ranks.append(ranks)
+		var delta:=txt(b,"",15,170,258,60,16,MINT);delta.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;card_deltas.append(delta)
+		var desc:=txt(b,"",15,233,258,141,15,INK);desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;desc.vertical_alignment=VERTICAL_ALIGNMENT_TOP;card_desc.append(desc)
+		var evo:=txt(b,"",15,377,258,64,13,DIM);evo.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;evo.vertical_alignment=VERTICAL_ALIGNMENT_TOP;card_evolutions.append(evo)
 		var flavor:=txt(b,"",0,0,1,1,12,DIM);flavor.hide();card_flavors.append(flavor)
-		var desc:=txt(b,"",0,0,1,1,12,DIM);desc.hide();card_desc.append(desc)
-		var evo:=txt(b,"",0,0,1,1,12,MINT);evo.hide();card_evolutions.append(evo)
-		b.tooltip_text=""
 	wait_panel=Control.new();upgrade_overlay.add_child(wait_panel);wait_panel.hide();wait_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var wait_card:=panel(wait_panel,Rect2(975,135,284,184),Color("#1a2540"),CLASS_EVOLUTION,12)
-	var wait_title:=txt(wait_card,"ВЫБОР СДЕЛАН",12,20,260,32,20,MINT);center(wait_title)
-	wait_status=txt(wait_card,"Ждём напарника…",14,64,256,97,17,INK);_wrap_label(wait_status,false);center(wait_status)
-	upgrade_footer=txt(upgrade_overlay,"Alt  ·  полный эффект",977,468,279,18,12,DIM);center(upgrade_footer)
+	var wait_card:=panel(wait_panel,Rect2(420,265,440,184),Color("#1a2540"),CLASS_EVOLUTION,12)
+	var wait_title:=txt(wait_card,"ВЫБОР СДЕЛАН",12,20,416,32,20,MINT);center(wait_title)
+	wait_status=txt(wait_card,"Ждём напарника…",14,64,412,97,17,INK);_wrap_label(wait_status,false);center(wait_status)
+	upgrade_footer=txt(upgrade_overlay,"1–4 · выбрать улучшение",380,652,520,26,16,DIM);center(upgrade_footer)
 	upgrade_overlay.visible=false;cards.visible=false
 
 	# Existing deliberate shared pause gate, no new scene pause/input method here.
@@ -661,6 +680,7 @@ func enter()->void:
 	inspector=InspectUI.new();base.add_child(inspector);inspector.bind(self)
 	inventory_wait=txt(hud,"Друг смотрит инвентарь · бой приостановлен",315,82,650,28,17,MINT);center(inventory_wait);inventory_wait.hide()
 	upgrade_phase=false;upgrade_pending=false;last_pause_status={}
+	_layout_edges()
 
 func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 	if not playing or not frame.get("players",{}).has(myid):return
@@ -741,12 +761,13 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 				friend_ready=bool(q.autoup) or (int(q.pending)<=0 and q.evolve.is_empty())
 		upgrade_info.text=("Пауза · 1–3" if hero_pick else "Пауза · выборов: %d"%int(p.pending))+(" · друг готов" if friend_ready and frame.players.size()>1 else (" · друг выбирает" if frame.players.size()>1 else ""))
 		if not hero_pick and int(p.get("migration_credits",0))>0:
-			upgrade_info.text="Старые очки: %d · +1 ранг · 1 / 2 / 3"%int(p.migration_credits)
+			upgrade_info.text="Старые очки: %d · +1 ранг · 1 / 2 / 3 / 4"%int(p.migration_credits)
 		var signature:=str([hero_pick,evolution,p.cards,p.get("card_rarity",[]),p.get("offer_seq",0),p.ranks,p.role,p.get("weapon",0),p.get("form_mask",0),p.get("migration_credits",0),frame.lv])
 		if signature!=upgrade_last_signature:
 			upgrade_last_signature=signature
 			offer_tip_data.clear()
-			for i in 3:
+			for i in range(4):
+				slots[i].position.x=(200 if hero_pick else 52)+i*296
 				slots[i].visible=i<evolution.size() if hero_pick else i<p.cards.size()
 				if not slots[i].visible:offer_tip_data.append({});continue
 				var rarity_color:Color=CLASS_EVOLUTION
@@ -791,9 +812,10 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 					card_glyphs[i].apply(card,int(p.role),class_color)
 					var total:="Сейчас: "+str(current.get("total",current.get("summary","Нет")))+"\nПосле выбора: "+str(view.delta)
 					tip_data={"name":view.name,"class":class_tag+(" · "+str(hero.name) if class_tag=="КЛАССОВОЕ" else "")+" · "+Upgrades.RARITY_NAMES[rarity],"rank":str(rank)+" → "+str(view.after_rank),"total":total,"effect":view.effect,"extra":view.evolution,"color":class_color}
-				_fit_rail_text(card_titles[i],16,13,232.)
-				_fit_rail_text(card_ranks[i],12,11,262.)
-				_fit_rail_delta(card_deltas[i])
+
+				_fit_card_body(card_desc[i],16,12)
+				_fit_card_body(card_evolutions[i],14,11)
+				_fit_card_body(card_deltas[i],16,12)
 				card_accents[i].add_theme_stylebox_override("panel",tone(Color("#1d2940").lerp(class_color,.055),Color.TRANSPARENT,7))
 				card_tiers[i].add_theme_color_override("font_color",rarity_color)
 				card_categories[i].add_theme_color_override("font_color",class_color)
@@ -803,11 +825,6 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 				slots[i].add_theme_stylebox_override("hover",glass(Color("#2e3c56"),rarity_color,12,4))
 				slots[i].add_theme_stylebox_override("pressed",tone(Color("#45536c"),rarity_color,12))
 				offer_tip_data.append(tip_data)
-			var rail_bottom:=299.
-			for slot in slots:
-				if slot.visible:rail_bottom=maxf(rail_bottom,slot.position.y+slot.size.y)
-			offer_rail.size.y=rail_bottom-offer_rail.position.y+20.
-			upgrade_footer.position.y=rail_bottom
 			inspector.set_offers(slots,offer_tip_data)
 	else:
 		upgrade_last_signature=""
@@ -816,7 +833,7 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 			level_label.text="УЛУЧШЕНИЯ · ОЖИДАНИЕ"
 			upgrade_info.text="Общая пауза до готовности"
 			wait_status.text="Ждём, пока друг закончит выбор." if upgrade_pending else "Ждём возвращения игрока или закрытия инвентаря."
-			offer_rail.size.y=259.
+			offer_rail.size.y=560.
 	ability_rail.refresh(p,int(frame.lv))
 	inspector.refresh(frame,myid)
 
@@ -858,7 +875,7 @@ func pause_view(status:Dictionary)->void:
 	if upgrade_phase and not own_offer_visible:
 		level_label.text="УЛУЧШЕНИЯ · ОЖИДАНИЕ";upgrade_info.text="Общая пауза до готовности"
 		wait_status.text="Ждём, пока друг закончит выбор." if upgrade_pending else "Ждём возвращения игрока или закрытия инвентаря."
-		offer_rail.size.y=259.
+		offer_rail.size.y=560.
 	_sync_offer_visibility()
 	if not ordinary:return
 	veil_head.text="Возвращаемся в ночь" if phase=="countdown" else "Общая пауза"

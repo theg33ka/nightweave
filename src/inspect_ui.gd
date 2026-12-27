@@ -122,7 +122,9 @@ func refresh(frame:Dictionary,local:int)->void:
 	var key:=str([p.role,p.ranks,p.get("form_mask",0),p.get("weapon",0),frame.lv])
 	if strip_sig!=key:
 		strip_sig=key
-		_rebuild_strip(_entries(p,int(frame.lv)))
+		var entries:=_entries(p,int(frame.lv))
+		var timers:Dictionary=p.get("abilities",{})
+		_rebuild_strip(entries.filter(func(e):return e.kind!="signature" and not timers.has(int(e.card))))
 	if opened:_refresh_inventory()
 
 func _clear_children(parent:Node)->void:

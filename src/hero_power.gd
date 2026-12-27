@@ -121,6 +121,7 @@ static func starlight(sim,p:Dictionary,dt:float,_controls:Dictionary)->void:
 			var origin:Vector2=p.p
 			var axis:Vector2=pending.dir
 			if sim.mobs.has(int(pending.get("target",-1))):axis=dir_of(origin,sim.mobs[int(pending.target)].p,axis)
+			p.f=axis
 			var end:=origin+axis*reach
 			var power:=strength(sim,p)*2.65
 			bolt(sim,7,origin,end,Kits.radius(7,variant(p))+2.*rank(p,15),power,"line",p)

@@ -222,6 +222,7 @@ func _draw() -> void:
 	_draw_fx(false)
 	_draw_mobs()
 	_draw_shots()
+	_draw_lobs()
 	HeroEffects.draw(self,_frame.get("hero_fx",[]),_cam,_center,_clock,maxf(0.,_time-_clock),_draw_attached_fx())
 	_draw_people()
 	_draw_fx(true)
@@ -348,6 +349,23 @@ func _draw_player_light() -> void:
 		var breathing := 1.0 + 0.025 * sin(_clock*2.7 + float(id % 19))
 		var size := Vector2(220,154)*breathing
 		draw_texture_rect(T_GLOW,Rect2(pos-size*0.5,size),false,Color(tone,0.12))
+
+func _draw_lobs()->void:
+	var lobs:PackedVector2Array=_frame.get("lobbers",_empty)
+	for i in range(0,lobs.size()-2,3):
+		var start:=_screen(lobs[i])
+		var target:=_screen(lobs[i+1])
+		var f:=clampf(lobs[i+2].y-maxf(0.,_time-_clock)/1.55,0.,1.)
+		var ground:=start.lerp(target,f)
+		var height:=sin(f*PI)*minf(125.,start.distance_to(target)*.40)
+		var air:=ground-Vector2(0,height+9.)
+		if not _onscreen(air,30.):continue
+		draw_circle(ground,7.,Color(.04,.02,.055,.50))
+		var tail:=start.lerp(target,maxf(0.,f-.06))-Vector2(0,sin(maxf(0.,f-.06)*PI)*minf(125.,start.distance_to(target)*.40)+9.)
+		draw_line(tail,air,Color("#d97592"),4.,true)
+		draw_circle(air,9.,Color("#40223d"))
+		draw_circle(air,6.,Color("#ff966e"))
+		draw_circle(air+Vector2(-2,-2),2.6,Color("#fff5c3"))
 
 func _draw_hazards() -> void:
 	var hazard: PackedVector2Array = _frame.get("hazards",_empty)
@@ -573,7 +591,9 @@ func _draw_people() -> void:
 		draw_set_transform(Vector2.ZERO, 0)
 		var body := pos + Vector2(gait*0.55, -4.8 + absf(gait)*-1.6 + idle)
 		var hit := clampf(1.0-(_clock-float(_hero_hurt.get(id,-5.0)))/0.22,0,1)
-		var tint:=Color(1.0+1.15*hit,1.0+0.68*hit,1.0+0.42*hit)
+		var flash_age:=maxf(0.,float(data.get("hit_age",999.))-maxf(0.,_time-_clock))
+		var blink:=.48 if flash_age<.34 and int(flash_age/.075)%2==0 else 1.
+		var tint:=Color(1.0+1.15*hit,1.0+0.68*hit,1.0+0.42*hit,blink)
 		if not HeroMotion.draw(self,role,ground,sx,data,_clock,tint,HERO_DRAW_SCALE):
 			if aim.y < -0.27:_draw_focus(body,aim,role,tone)
 			draw_set_transform(body,gait*0.038,Vector2(sx,1.0))

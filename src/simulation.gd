@@ -169,12 +169,12 @@ func offers(p:Dictionary)->void:
 	if not follow.is_empty() and rng.randf()<.65:
 		var candidate:int=follow[rng.randi_range(0,follow.size()-1)]
 		if general.has(candidate):picked.append(candidate);general.erase(candidate)
-	for n in range(3-picked.size()):
+	for n in range(4-picked.size()):
 		if general.is_empty():break
 		picked.append(general.pop_at(rng.randi_range(0,general.size()-1)))
 	# This pool has fourteen general upgrades, so a normal run always has 3 offers.
 	# In extreme endless runs, allow any still-valid personal card to fill a vacancy.
-	while picked.size()<3 and not personal.is_empty():
+	while picked.size()<4 and not personal.is_empty():
 		picked.append(personal.pop_at(rng.randi_range(0,personal.size()-1)))
 	for n in range(picked.size()-1,0,-1):
 		var j:=rng.randi_range(0,n)
@@ -259,7 +259,7 @@ func spawn(near:Vector2,kind:int=-1,bearing:float=-999.) -> void:
 	var k:=kind
 	if k<0:
 		var r:=rng.randf()
-		var cutters:float=0.0 if t<130. else .045+.18*stage
+		var cutters:float=0.0 if t<85. else .06+.19*stage
 		# Solo receives fewer simultaneous high-contrast specialist types;
 		# even a short-range heroine can make space by reading them.
 		var mixed:float=1. if players.size()>1 else lerpf(.40,.64,smoothstep(310.,760.,t))
@@ -267,10 +267,12 @@ func spawn(near:Vector2,kind:int=-1,bearing:float=-999.) -> void:
 		var guardians:float=0.0 if t<80. else (.065+.03*stage)*mixed
 		# Wisp is dangerous if ignored but fragile; the slow guardian
 		# absorbs space, not health through an invisible modifier.
-		if r<wisps:k=FLUTTER_WISP
-		elif r<wisps+guardians:k=GRAVE_GUARDIAN
-		elif r<wisps+guardians+cutters:k=4
-		elif r<wisps+guardians+cutters+.25:k=1
+		var throwers:float=0. if t<75. else (.055+.11*smoothstep(120.,600.,t))*mixed
+		if r<throwers:k=5
+		elif r<throwers+wisps:k=FLUTTER_WISP
+		elif r<throwers+wisps+guardians:k=GRAVE_GUARDIAN
+		elif r<throwers+wisps+guardians+cutters:k=4
+		elif r<throwers+wisps+guardians+cutters+.25:k=1
 		else:k=2 if t>24. and r>.89-.11*stage else 0
 	var unit:=Vector2.from_angle(rng.randf()*TAU if bearing< -900. else bearing)
 	var dist:=rng.randf_range(235.,380.) if t<2. else rng.randf_range(365.,495.)
@@ -281,7 +283,7 @@ func spawn(near:Vector2,kind:int=-1,bearing:float=-999.) -> void:
 			unit=-unit
 			pos=near+unit*dist
 			break
-	var hp_mult:=1.+.18*sqrt(t/60.)+.48*stage+minf(.55,.009*maxf(0.,lv-4))+4.4*smoothstep(720.,1390.,t)+.38*maxf(0.,(t-1350.)/60.)
+	var hp_mult:=1.+.18*sqrt(t/60.)+.95*stage+1.15*smoothstep(220.,650.,t)+minf(.55,.009*maxf(0.,lv-4))+4.4*smoothstep(720.,1390.,t)+.38*maxf(0.,(t-1350.)/60.)
 	var hp:=float(MOB_HP[k])*hp_mult
 	var id:=guid()
 	mobs[id]={"p":pos,"k":k,"hp":hp,"max":hp,"speed":float(MOB_SPEED[k])*rng.randf_range(.91,1.10)*(1.+.18*stage+.44*smoothstep(780.,1390.,t)),"f":unit.angle(),"bite":.4,"offset":rng.randf()*TAU,"vel":Vector2.ZERO,"chant":rng.randf_range(2.,4.)}
@@ -301,7 +303,7 @@ func paced_spawn()->void:
 	var stage:=pressure()
 	var phase_mult:float=[1.,.94,.83,1.21][season()]
 	var opening_pressure:=1.+(.14 if players.size()>1 else .09)*smoothstep(48.,155.,t)*(1.-smoothstep(300.,510.,t))
-	var pressure_rate:float=(1.03+.36*sqrt(t/40.)+2.75*stage+.013*mini(lv,45))*(1.+(.48+.26*stage)*(group.size()-1))*opening_pressure
+	var pressure_rate:float=(1.03+.36*sqrt(t/40.)+2.75*stage+.013*mini(lv,45))*(1.+(.75+.48*stage)*(group.size()-1))*opening_pressure*(1.+.45*smoothstep(150.,570.,t))
 	# Carry fractional overshoot to avoid frame-rate-dependent spawn rate.
 	spawn_cd+=maxf(.068,phase_mult/pressure_rate)
 
@@ -326,22 +328,22 @@ func reinforce()->void:
 		if j==1 and pack_number%2==0 and (group.size()>1 or (t>=115. and pack_number%4==0)):pack_kind=FLUTTER_WISP
 		elif t>=95. and j==1 and pack_number%2==1:pack_kind=GRAVE_GUARDIAN
 		spawn(pivot,pack_kind,angle)
-	if t>=180.:
+	if t>=95.:
 		var bells:=0
 		for m in mobs.values():
 			if m.k==5:bells+=1
-		var limit:=1+int(t>=350.)+int(group.size()>1 and t>=490.)+int(t>=720.)+int(t>=1000.)
+		var limit:=2+int(t>=240.)+int(group.size()>1 and t>=320.)+int(t>=720.)+int(t>=1000.)
 		if bells<limit:spawn(pivot,5,axis+(.56 if t>=290. and leader.moving else PI*.76))
 		if t>=550. and bells+1<limit:spawn(group[(pack_number+1)%group.size()].p,5,axis-PI*.54)
 	pack_number+=1
 	pack_cd=rng.randf_range(24.,30.)-14.*stage
 
-func _mark_ground(at:Vector2,radius:float,age:float,amount:float,echo:bool=false)->void:
+func _mark_ground(at:Vector2,radius:float,age:float,amount:float,echo:bool=false,origin:Variant=null)->void:
 	if hazards.size()>=10:return
 	# Keep overlapping near-simultaneous warning rings intelligible.
 	for h in hazards:
 		if absf(float(h.age)-age)<.38 and Vector2(h.p).distance_squared_to(at)<24.*24.:return
-	hazards.append({"p":at,"age":age,"r":radius,"amount":amount,"echo":echo})
+	hazards.append({"p":at,"age":age,"r":radius,"amount":amount,"echo":false,"origin":at if origin==null else Vector2(origin),"thrown":origin!=null})
 
 # k4 curves on approach, stops and commits to a single direction. k5 hovers
 # behind the front line and lays a delayed circle; stepping aside beats it.
@@ -361,15 +363,15 @@ func special_motion(m:Dictionary,delta:Vector2,target:Dictionary,dt:float)->Vect
 						var sweep:float=[-.28,0.,.28][rng.randi_range(0,2)]
 						marker+=v.rotated(sweep)*rng.randf_range(1.34,1.58)
 				var toll:=smoothstep(250.,1230.,t)
-				_mark_ground(marker,46.+28.*toll,0.,13.+57.*toll,t>=480.)
+				_mark_ground(marker,42.+23.*toll,0.,14.+33.*toll,false,Vector2(m.p))
 				# Late chimes sometimes create a second delayed overlapping
 				# arc, leaving the opposite lane open to an observant runner.
 				if t>=780. and hazards.size()<8 and rng.randf()<.65*smoothstep(780.,1230.,t):
 					var ray:=Vector2(target.get("travel_v",Vector2.ZERO)).normalized()
 					if ray.is_zero_approx():ray=dir
 					var sign_f:=1. if int(m.get("offset",0.))%2==0 else -1.
-					_mark_ground(marker+ray.orthogonal()*sign_f*86.,53.+10.*toll,-.28,10.+44.*toll)
-				m.chant=rng.randf_range(3.6,4.8)*(1.-.53*smoothstep(310.,1230.,t))
+					_mark_ground(marker+ray.orthogonal()*sign_f*86.,48.+10.*toll,-.28,10.+28.*toll,false,Vector2(m.p))
+				m.chant=rng.randf_range(3.3,4.4)*(1.-.43*smoothstep(135.,680.,t))
 		var side:=1. if sin(float(m.offset))>=0 else -1.
 		var radial:=clampf((dist-346.)/70.,-.72,1.)
 		return (dir*radial+dir.orthogonal()*.30*side).limit_length(1.)*float(m.speed)
@@ -619,6 +621,7 @@ func update_player(id:int,dt:float) -> void:
 	var power:=Upgrades.primary_power(lv,rank)
 	var pace:=Upgrades.cadence(rank)
 	if int(p.get("cast_serial",0))!=cast_before:
+		p.cast_dir=Vector2(p.f)
 		p.fired+=1;sound_cues[0]+=1
 		if rank[9]>0 and int(p.fired)%4==0:
 			var sid:=shot(p.p,aim,3,power*(1.35+.095*rank[9]),id,int(p.role))
@@ -670,9 +673,9 @@ func step(dt:float) -> void:
 			m.chant-=dt
 			if m.chant<=0 and delta.length_squared()<500.*500. and hazards.size()<10:
 				m.chant=3.0
-				_mark_ground(Vector2(target.p),51.,0.,15.)
+				_mark_ground(Vector2(target.p),51.,0.,16.+20.*pressure(),false,Vector2(m.p))
 				if elite_kills>=2:
-					_mark_ground(Vector2(target.p)+Vector2.from_angle(m.offset+t)*65.,47.,-.22,15.)
+					_mark_ground(Vector2(target.p)+Vector2.from_angle(m.offset+t)*65.,47.,-.22,16.+15.*pressure(),false,Vector2(m.p))
 		if m.k==1:dir=dir.rotated(sin(t*3.2+m.offset)*.43)
 		var walk:=dir*float(m.speed)
 		if int(m.k)>=4:
@@ -702,7 +705,7 @@ func step(dt:float) -> void:
 					hit_player(p,float(h.get("amount",15.)),Vector2(h.p),.8)
 			hazards.remove_at(n)
 			# The late bell rings twice at the same place, not on the fleeing player.
-			if bool(h.get("echo",false)):_mark_ground(Vector2(h.p),43.,0.,float(h.get("amount",16.))*.80)
+			drop_fx(Vector2(h.p),2,.28)
 	cells.clear()
 	for mid in mobs:
 		var cell:=Vector2i((Vector2(mobs[mid].p)/76.).floor())
@@ -850,6 +853,13 @@ func ability_timers(p:Dictionary)->Dictionary:
 	var duration:=float([5.8,3.7-.28*r[a],4.2-.25*r[a],1.,2.8,1.,3.7-.25*r[a],4.6-.28*r[a]][role])
 	var trigger:="путь" if role in [3,5] else ("щит" if role==0 else "")
 	result[a]=[value,duration,trigger] if r[a]>0 else [1.,1.,"ур. 3"]
+	if r[a]>0 and role in [3,5]:
+		var threshold:=210. if role==3 else 240.
+		var left:=maxf(0.,threshold-float(c.get("travel",0.)))
+		result[a]=[left,threshold,"%dе."%ceili(left)]
+		if role==5 and c.has("decoy"):result[a]=[float(c.decoy.left),1.45+.16*r[a],""]
+	if r[a]>0 and role==0 and c.has("bastion"):
+		result[a]=[float(c.bastion.left),2.2+.22*r[a],""]
 	if role==5:result[a+1]=[maxf(0.,float(c.guard_cd)),10.-1.5*maxi(1,int(r[a+1])),""] if r[a+1]>0 else [1.,1.,"ур. 9"]
 	else:result[a+1]=[value,duration,trigger] if r[a+1]>0 else [1.,1.,"ур. 9"]
 	for card in Upgrades.CLASS_ACTIVE[role]:
@@ -882,8 +892,11 @@ func frame() -> Dictionary:
 	var gs:=PackedVector2Array()
 	var fs:=PackedVector2Array()
 	var hs:=PackedVector2Array()
+	var lobbers:=PackedVector2Array()
 	for h in hazards:
 		hs.append(h.p);hs.append(Vector2(h.r,clampf(h.age/1.55,0.,1.)))
+		if h.get("thrown",false) and h.age>=0.:
+			lobbers.append(Vector2(h.origin));lobbers.append(Vector2(h.p));lobbers.append(Vector2(h.r,clampf(h.age/1.55,0.,1.)))
 	for id in mobs:
 		var m=mobs[id]
 		var kind:int=int(m.k)
@@ -900,8 +913,8 @@ func frame() -> Dictionary:
 	var visible:Dictionary={}
 	for id in players:
 		var p=players[id]
-		visible[id]={"p":p.p,"f":p.f,"role":p.role,"hp":p.hp,"maxhp":p.maxhp,"inv":p.inv,"down":p.down,"ranks":p.ranks.duplicate(),"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"pending":p.pending,"migration_credits":p.migration_credits,"autoup":p.autoup,"weapon":p.weapon,"fired":int(p.fired),"cast_serial":int(p.get("cast_serial",0)),"clip":p.clip,"reloading":p.reloading,"form":p.form,"form_mask":p.form_mask,"form_recent":p.form_recent,"evolve":p.evolve.duplicate(),"form_age":p.form_age,"moving":p.moving,"blink_id":p.blink_id,"move_dir":p.move_dir,"action_age":p.action_age,"hit_age":p.hit_age,"hero_fx":p.hero.get("view",[]),"attached_fx":_attached_fx(p,int(id)),"abilities":ability_timers(p)}
-	return {"defeated":defeated,"upgrade_waiting":selection_pending(),"selection_pending":selection_pending(),"hero_fx":hero_fx.duplicate(true),"hazards":hs,"elite_kills":elite_kills,"t":t,"tick":net_tick,"players":visible,"mobs":ms,"shots":ss,"gems":gs,"fx":fs,"lv":lv,"xp":xp,"threshold":threshold(),"kills":kills,"season":season(),"cues":sound_cues.duplicate()}
+		visible[id]={"p":p.p,"f":p.f,"cast_dir":p.get("cast_dir",p.f),"role":p.role,"hp":p.hp,"maxhp":p.maxhp,"inv":p.inv,"down":p.down,"ranks":p.ranks.duplicate(),"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"pending":p.pending,"migration_credits":p.migration_credits,"autoup":p.autoup,"weapon":p.weapon,"fired":int(p.fired),"cast_serial":int(p.get("cast_serial",0)),"clip":p.clip,"reloading":p.reloading,"form":p.form,"form_mask":p.form_mask,"form_recent":p.form_recent,"evolve":p.evolve.duplicate(),"form_age":p.form_age,"moving":p.moving,"blink_id":p.blink_id,"move_dir":p.move_dir,"action_age":p.action_age,"hit_age":p.hit_age,"hero_fx":p.hero.get("view",[]),"attached_fx":_attached_fx(p,int(id)),"abilities":ability_timers(p)}
+	return {"defeated":defeated,"upgrade_waiting":selection_pending(),"selection_pending":selection_pending(),"hero_fx":hero_fx.duplicate(true),"hazards":hs,"lobbers":lobbers,"elite_kills":elite_kills,"t":t,"tick":net_tick,"players":visible,"mobs":ms,"shots":ss,"gems":gs,"fx":fs,"lv":lv,"xp":xp,"threshold":threshold(),"kills":kills,"season":season(),"cues":sound_cues.duplicate()}
 
 func export_one(p:Dictionary)->Dictionary:
 	return {"ranks":p.ranks.duplicate(),"hp":p.hp,"maxhp":p.maxhp,"down":p.down,"role":p.role,"autoup":p.autoup,"pending":p.pending,"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"upgrade_version":2,"migration_credits":p.migration_credits,"retired_ranks":p.retired_ranks.duplicate(true),"kit_version":1,"pos":p.p,"weapon":p.weapon,"form":p.form,"form_mask":p.form_mask}

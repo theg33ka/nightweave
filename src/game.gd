@@ -9,7 +9,7 @@ const Discovery=preload("res://net/lan_discovery.gd")
 const ReleaseUpdates = preload("res://src/release_updates.gd")
 var release_updates: Node
 const PORT:=27841
-const VER:=8
+const VER:=9
 const Lobby=preload("res://src/coop_lobby.gd")
 # Revised progression is still save schema v2, but R6 owns its own checkpoint.
 const LEGACY_R5_SAVE:="user://midnight-heroes.watch"
@@ -89,7 +89,7 @@ func _ready()->void:
 	multiplayer.server_disconnected.connect(func():
 		if state!="defeated":leave("Связь с хостом потеряна. Хост хранит контрольную точку.",false))
 	multiplayer.peer_disconnected.connect(_peer_left)
-	if qa_role.is_empty() and DisplayServer.get_name() != "headless":
+	if qa_role.is_empty() and DisplayServer.get_name() != "headless" and OS.get_environment("NIGHTWEAVE_PACK_LAUNCHER")!="1":
 		release_updates = ReleaseUpdates.new()
 		add_child(release_updates)
 	_show_menu("")
@@ -516,7 +516,7 @@ func _input(ev:InputEvent)->void:
 	if key==KEY_TAB:
 		if ev.alt_pressed or alt_event_down or Input.is_key_pressed(KEY_ALT):return
 		ui.toggle_inventory();_update_mouse_mode();get_viewport().set_input_as_handled()
-	elif key in [KEY_1,KEY_2,KEY_3] and gate.permits_selection() and not ui.inventory_open() and current.players.has(myid):
+	elif key in [KEY_1,KEY_2,KEY_3,KEY_4] and gate.permits_selection() and not ui.inventory_open() and current.players.has(myid):
 		var own:Dictionary=current.players[myid]
 		var index:int=key-KEY_1
 		var offers:Array=own.evolve if not own.evolve.is_empty() else own.cards

@@ -10,6 +10,9 @@ const HIT_BEATS := [0.045,0.095,0.160,0.240]
 static var _sheets: Dictionary = {}
 static var _runs: Dictionary = {}
 static var _hybrids: Dictionary = {}
+static var _attacks:Dictionary={}
+static func attack_row(aim:Vector2)->int:
+	return posmod(roundi((aim.angle()+PI*.5)/(PI*.25)),8) if not aim.is_zero_approx() else 2
 
 static func _beat(age:float,ends:Array) -> int:
 	for i in ends.size():
@@ -65,7 +68,14 @@ static func draw(canv:Node2D, hero_index:int, foot:Vector2, sx:float, data:Dicti
 	if tex == null: return false
 	var f := frame_for(data,world_time,hero_index)
 	var clip:=selected_clip(data,world_time,hero_index)
-	if clip=="cast_walk":
+	if f.y==2 and not _attacks.has(hero_index):
+		var path8:="res://assets/heroes/h%02d/attack8.png"%(hero_index+1)
+		if ResourceLoader.exists(path8):_attacks[hero_index]=load(path8) as Texture2D
+	if f.y==2 and _attacks.has(hero_index):
+		tex=_attacks[hero_index] as Texture2D
+		f=Vector2i(clampi(f.x/2,0,3),attack_row(Vector2(data.get("cast_dir",data.get("f",Vector2.RIGHT)))))
+		sx=1.
+	elif clip=="cast_walk":
 		if not _hybrids.has(hero_index):
 			var alt := "res://assets/heroes/h%02d/cast_walk.png" % (hero_index+1)
 			if ResourceLoader.exists(alt):_hybrids[hero_index] = load(alt) as Texture2D

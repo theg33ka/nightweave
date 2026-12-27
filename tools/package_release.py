@@ -47,7 +47,7 @@ def build(editor, output, tag):
     payload.mkdir()
     prefix = [editor, "--headless", "--path", ROOT]
     run(prefix + ["--import"], 600)
-    for script in ("release_updates_qa.gd", "encounter_rules_qa.gd", "r7_class_qa.gd", "r7_gameplay_qa.gd", "r8_identity_qa.gd", "sfx_r5_qa.gd"):
+    for script in ("release_updates_qa.gd", "encounter_rules_qa.gd", "r7_class_qa.gd", "r7_gameplay_qa.gd", "r8_identity_qa.gd", "r9_qa.gd", "r9_description_qa.gd", "sfx_r5_qa.gd"):
         run(prefix + ["--script", f"res://tests/{script}"])
     exe = payload / GAME_EXE
     run(prefix + ["--export-release", "Windows Desktop", exe], 600)
@@ -56,7 +56,28 @@ def build(editor, output, tag):
     if os.name == "nt":
         # The real exported game, not a second run from the editor project.
         run([exe, "--headless", "--quit-after", "5"])
-    assets = [(exe, GAME_EXE), (ROOT / "README.md", "README_RU.txt"),
+    pack = exe.with_suffix(".pck")
+    if not pack.is_file() or pack.read_bytes()[:4] != b"GDPC":
+        raise RuntimeError("Standalone PCK missing")
+    versioned_pack = output / f"Nightweave-{tag}-game.pck"
+    versioned_pack.write_bytes(pack.read_bytes())
+    version_file = payload / "version.txt"
+    version_file.write_text(tag[1:], encoding="ascii")
+    for resource, path in [("engine", exe), ("pack", pack)]:
+        (payload / (resource+"_sha.txt")).write_text(hashlib.sha256(path.read_bytes()).hexdigest(), encoding="ascii")
+    if os.name == "nt":
+        csc = pathlib.Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+        launcher = output / "Nightweave-Windows-x64.exe"
+        run([csc, "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/codepage:65001",
+             "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll", "/r:System.Web.Extensions.dll",
+             f"/out:{launcher}", f"/resource:{exe},engine", f"/resource:{pack},pack",
+             f"/resource:{version_file},version", f"/resource:{payload/'engine_sha.txt'},engine_sha",
+             f"/resource:{payload/'pack_sha.txt'},pack_sha", ROOT/"tools/Launcher.cs"], 180)
+        run([launcher, "--self-test"], 90)
+    for artifact in [versioned_pack, output/"Nightweave-Windows-x64.exe"]:
+        if artifact.exists():
+            artifact.with_suffix(artifact.suffix+".sha256").write_text(f"{hashlib.sha256(artifact.read_bytes()).hexdigest()}  {artifact.name}\n", encoding="ascii")
+    assets = [(exe, GAME_EXE), (pack, pack.name), (ROOT / "README.md", "README_RU.txt"),
               (ROOT / "docs/HEROES_RU.md", "HEROES_RU.md"),
               (ROOT / "Licenses/Godot-LICENSE.txt", "Licenses/Godot-LICENSE.txt"),
               (ROOT / "Licenses/Godot-COPYRIGHT.txt", "Licenses/Godot-COPYRIGHT.txt")]

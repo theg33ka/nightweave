@@ -56,15 +56,6 @@ jobs:
         run: python tools/get_godot.py "$env:RUNNER_TEMP/nw-editor"
       - name: Test, export, launch headless and zip
         run: python tools/package_release.py --editor "$env:RUNNER_TEMP/nw-editor/Godot_v4.8-stable_win64_console.exe" --output "$env:RUNNER_TEMP/nw-artifacts" --tag "$env:TAG"
-      - name: Prepare standalone executable
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $root = Join-Path $env:RUNNER_TEMP 'nw-artifacts'
-          $exe = Join-Path $root 'Nightweave-Windows-x64.exe'
-          Copy-Item -LiteralPath (Join-Path $root 'payload/Nightweave-Visual.exe') -Destination $exe
-          $digest = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          [IO.File]::WriteAllText("$exe.sha256", "$digest  Nightweave-Windows-x64.exe`n", [Text.Encoding]::ASCII)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-release
@@ -75,6 +66,8 @@ jobs:
             ${{ runner.temp }}/nw-artifacts/*.zip.sha256
             ${{ runner.temp }}/nw-artifacts/Nightweave-Windows-x64.exe
             ${{ runner.temp }}/nw-artifacts/Nightweave-Windows-x64.exe.sha256
+            ${{ runner.temp }}/nw-artifacts/*.pck
+            ${{ runner.temp }}/nw-artifacts/*.pck.sha256
 
   publish:
     needs: [decide, windows]
@@ -101,8 +94,9 @@ jobs:
           set -euo pipefail
           zip="Nightweave-$TAG-Windows-x64.zip"
           exe="Nightweave-Windows-x64.exe"
-          sha256sum --strict -c "$zip.sha256" "$exe.sha256"
-          cmp "$exe" <(unzip -p "$zip" Nightweave-Visual.exe)
+          pack="Nightweave-$TAG-game.pck"
+          sha256sum --strict -c "$zip.sha256" "$exe.sha256" "$pack.sha256"
+          cmp "$pack" <(unzip -p "$zip" Nightweave-Visual.pck)
           # Refuse to relabel an unrelated commit if somebody reused a version.
           ref_status=$(curl -sS -o "$RUNNER_TEMP/ref.json" -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GH_REPO/git/ref/tags/$TAG")
           case "$ref_status" in
@@ -114,8 +108,8 @@ jobs:
             *) echo "Could not verify tag: $ref_status" >&2; exit 1;;
           esac
           if gh release view "$TAG" --repo "$GH_REPO" --json isDraft,isPrerelease,assets > "$RUNNER_TEMP/prior.json" 2>/dev/null; then
-            jq -e --arg z "$zip" --arg e "$exe" '.isDraft == false and .isPrerelease == false and ([.assets[] | select(.state == "uploaded") | .name] | (index($z) != null and index($z + ".sha256") != null and index($e) != null and index($e + ".sha256") != null))' "$RUNNER_TEMP/prior.json"
+            jq -e --arg z "$zip" --arg e "$exe" --arg p "$pack" '.isDraft == false and .isPrerelease == false and ([.assets[] | select(.state == "uploaded") | .name] | (index($z) != null and index($z + ".sha256") != null and index($e) != null and index($e + ".sha256") != null and index($p) != null and index($p + ".sha256") != null))' "$RUNNER_TEMP/prior.json"
             echo "Verified release already exists; nothing overwritten."
           else
-            gh release create "$TAG" "$exe" "$exe.sha256" "$zip" "$zip.sha256" --repo "$GH_REPO" --target "$COMMIT" --title "Nightweave ${TAG#v}" --notes "Windows: download Nightweave-Windows-x64.exe and launch directly. ZIP with documentation is optional. [Godot and third-party notices](https://github.com/$GH_REPO/tree/$TAG/Licenses)." --generate-notes
+            gh release create "$TAG" "$exe" "$exe.sha256" "$zip" "$zip.sha256" "$pack" "$pack.sha256" --repo "$GH_REPO" --target "$COMMIT" --title "Nightweave ${TAG#v}" --notes "Windows: download Nightweave-Windows-x64.exe once; choose an install folder. Future updates download only the verified PCK data pack. The offline ZIP is optional. [Godot and third-party notices](https://github.com/$GH_REPO/tree/$TAG/Licenses)." --generate-notes
           fi
