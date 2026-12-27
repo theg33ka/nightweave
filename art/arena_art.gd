@@ -579,7 +579,14 @@ func _draw_people() -> void:
 		if not _visual_turns.has(id):_visual_turns[id]={}
 		var turn:Dictionary=_visual_turns[id]
 		if not in_cast and not bool(data.get("moving",false)) and turn.has("row"):desired=int(turn.row)
-		var rendered:=HeroMotion.turn_step(turn,desired,_clock)
+		# A strike's direction is authoritative for the short attack pose. Turn
+		# interpolation remains for locomotion; resume walking from that facing.
+		var rendered:int
+		if in_cast:
+			rendered=desired
+			turn["row"]=desired;turn["stamp"]=_clock;turn["hold"]=_clock
+			if not turn.has("sign"):turn["sign"]=1
+		else:rendered=HeroMotion.turn_step(turn,desired,_clock)
 		data["render_sector"]=rendered
 		face=HeroMotion.sector_vector(rendered)
 		var sx := -1.0 if face.x < -0.06 else 1.0

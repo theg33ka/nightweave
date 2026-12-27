@@ -1,5 +1,6 @@
 extends Control
 const Slot=preload("res://art/ability_slot.gd")
+const Glyph=preload("res://art/upgrade_glyph.gd")
 const H=preload("res://src/heroes.gd")
 const U=preload("res://src/upgrades.gd")
 const K=preload("res://src/loadouts.gd")
@@ -88,7 +89,8 @@ func refresh(p:Dictionary,lv:int)->void:
 			elif card==U.TRAIT_START+2*int(p.role):index=0;sheet="traits"
 			elif card==U.TRAIT_START+2*int(p.role)+1:index=1;sheet="traits"
 			var path:="res://assets/heroes/h%02d/%s.png"%[int(p.role)+1,sheet]
-			if index>=0 and ResourceLoader.exists(path):
+			if card>=0:icon.icon_texture=Glyph.icon_texture(card,int(p.role))
+			if icon.icon_texture==null and index>=0 and ResourceLoader.exists(path):
 				var atlas:=AtlasTexture.new();atlas.atlas=load(path) as Texture2D;atlas.region=Rect2(index*48,0,48,48);icon.icon_texture=atlas
 			container.add_child(icon)
 	for id in timers:

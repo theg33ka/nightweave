@@ -33,6 +33,10 @@ static func turn_step(state:Dictionary,target:int,stamp:float)->int:
 	state["row"]=posmod(current+sign_step,8);state["hold"]=stamp+TURN_BEAT
 	return int(state.row)
 
+# Attack artwork must face the committed attack, not a delayed visual turn.
+static func cast_sector(data:Dictionary)->int:
+	return attack_row(Vector2(data.get("cast_dir",data.get("f",Vector2.RIGHT))))
+
 static func sector_vector(sector:int)->Vector2:
 	return Vector2.from_angle(-PI*.5+PI*.25*posmod(sector,8))
 
@@ -100,7 +104,7 @@ static func draw(canv:Node2D, hero_index:int, foot:Vector2, sx:float, data:Dicti
 		if ResourceLoader.exists(path8):_attacks[hero_index]=load(path8) as Texture2D
 	if f.y==2 and _attacks.has(hero_index):
 		tex=_attacks[hero_index] as Texture2D
-		f=Vector2i(clampi(f.x/2,0,3),posmod(int(data.get("render_sector",attack_row(Vector2(data.get("cast_dir",data.get("f",Vector2.RIGHT)))))),8))
+		f=Vector2i(clampi(f.x/2,0,3),cast_sector(data))
 		sx=1.
 	elif clip=="cast_walk":
 		if not _hybrids.has(hero_index):

@@ -112,7 +112,7 @@ static func class_tag(card:int,role:int)->String:
 static func is_personal(card:int)->bool:
 	return card==14 or card==15 or card==TRANSFORM or is_trait(card)
 static func title(card:int,role:int)->String:
-	if card==RADIUS_CARD:return "Расширение области"
+	if card==RADIUS_CARD:return "Радиусы"
 	if is_trait(card):return str(TRAITS[card-TRAIT_START][0])
 	if card==TRANSFORM:return str(LEGENDARY[role][0])
 	if is_personal(card):return str(PERSONAL[role][card-PERSONAL_START][0])
@@ -306,7 +306,7 @@ static func pair(a:float,b:float,suffix:String="",places:int=1)->String:
 # Main card label says what the upgrade does. The original evocative title
 # remains for flavor/search/save compatibility.
 static func readable_name(card:int,role:int)->String:
-	if card==RADIUS_CARD:return "Радиус всех круговых эффектов"
+	if card==RADIUS_CARD:return "Радиусы"
 	if card>=TRANSFORM and card<RADIUS_CARD:return title(card,role) if card==TRANSFORM else ["Бастион после щита","Лечение в бастионе","Ледяной луч к Рин","Заморозка ледяным лучом","Колодец в точке попадания","Взрыв колодца и сбор опыта","Водяной след на бегу","Остановка водяным следом","Терновый шип за убийство","Вторая ветвь с захватом","Лисья приманка на бегу","Подмена при ударе","Волна между попаданиями","Лечение парой нот","Луч за дальнее попадание","Поперечный звёздный луч"][card-TRAIT_START]
 	if card==14 or card==15:
 		return [
@@ -412,6 +412,157 @@ static func mechanic(card:int,role:int,rank:int,p:Dictionary={},level:int=1)->St
 		42:return "В конце отложенного луча Веги возникает поперечный луч длиной %.0f ед., наносящий %.1f урона задетым врагам."%[2.*(45.+12.*n),power*(.34+.13*n)]
 	return description(card,role)
 
+# Each metric is a real circular gameplay distance before the common scale.
+# Direct beams, ordinary pickup, and fixed-width traces are deliberately absent.
+static func radius_parameters(role:int,p:Dictionary)->Array:
+	role=clampi(role,0,7)
+	var r:Array=p.get("ranks",[])
+	var mask:int=int(p.get("form_mask",0))
+	var kit:=clampi(int(p.get("weapon",0)),0,2)
+	var base:=K.radius(role,kit)
+	var main:=H.ability_name(role)
+	var forms:Array=H.HEROES[role].forms
+	var out:Array=[]
+	match role:
+		0:
+			base+=6.*rnk(r,14)
+			out.append([main,"радиус волны/щита",base])
+			if mask&1:out.append([forms[0].name,"поиск цели",base+24.])
+			if mask&2:out.append([forms[1].name,"радиус волны",base*.78])
+		2:
+			base+=5.*rnk(r,14)
+			out.append([main,"радиус колодца",base])
+			if mask&1:
+				out.append([forms[0].name,"орбита",base*.62]);out.append([forms[0].name,"радиус удара",25.])
+			if mask&2:out.append([forms[1].name,"радиус взрыва",base+12.])
+		4:
+			out.append([main,"радиус ауры",base])
+			if mask&1:out.append([forms[0].name,"внешний радиус",base+35.])
+		5:
+			out.append([main,"радиус приманки",148.+9.*rnk(r,14)])
+			out.append([main,"радиус взрыва",base+5.*rnk(r,15)])
+			if mask&1:out.append([forms[0].name,"радиус захвата",74.])
+			if mask&2:out.append([forms[1].name,"поиск цели",270.])
+		6:
+			if not (mask&4):out.append([main,"радиус кольца",base+8.*rnk(r,14)])
+		7:
+			if mask&1:out.append([str(forms[0].name)+" (взрыв)","радиус",65.])
+	for id in [2,3,8,11,18,21,23,25]:
+		var n:=rnk(r,id)
+		if n<=0 or not allowed_for(id,role):continue
+		var name:=title(id,role)
+		match id:
+			2:out.append([name,"радиус",115.+minf(125.,9.*n)])
+			3:out.append([name,"радиус взрыва",92.])
+			8:out.append([name,"поиск цели",95.])
+			11:out.append([name,"радиус импульса",96.])
+			18:out.append([name,"орбита",54.]);out.append([name,"радиус удара",22.])
+			21:out.append([name,"радиус",43.+5.*n+(18. if linked(r,4) else 0.)])
+			23:out.append([name,"радиус",68.+5.*n])
+			25:out.append([name,"радиус взрыва",48.+4.*n])
+	if role==0 and rnk(r,27)>0:
+		out.append([title(27,role),"радиус бастиона",72.+8.*rnk(r,27)])
+		if rnk(r,28)>0:out.append([title(28,role),"радиус лечения",72.+8.*rnk(r,27)])
+	if role==2 and rnk(r,31)>0:
+		out.append([title(31,role),"радиус притяжения",78.+9.*rnk(r,31)])
+		if rnk(r,32)>0:
+			out.append([title(32,role),"радиус взрыва",78.+9.*rnk(r,31)])
+			out.append([title(32,role),"радиус сбора",135.+20.*rnk(r,32)])
+	if role==4 and rnk(r,35)>0:
+		out.append([title(35,role),"поиск цели",140.+15.*rnk(r,35)])
+		if rnk(r,36)>0:out.append([title(36,role),"поиск цели",115.+12.*rnk(r,36)])
+	if role==5 and rnk(r,37)>0:
+		out.append([title(37,role),"радиус приманки",148.+9.*rnk(r,14)])
+		out.append([title(37,role),"поиск цели",220.])
+	if linked(r,2) and allowed_for(2,role) and allowed_for(23,role):out.append([SYNERGIES[2].name,"радиус сбора",180.])
+	return out
+
+static func radius_targets(role:int,p:Dictionary)->PackedStringArray:
+	var out:=PackedStringArray()
+	for item in radius_parameters(role,p):
+		if not out.has(str(item[0])):out.append(str(item[0]))
+	return out
+
+static func _impact_number(value:float,places:int)->String:
+	var result:=(("%.2f" if places==2 else "%.1f")%value).replace(".",",")
+	while result.ends_with("0"):result=result.left(-1)
+	if result.ends_with(","):result=result.left(-1)
+	return result
+static func _impact_line(lines:PackedStringArray,name:String,param:String,before:float,after:float,unit:String="",places:int=1)->void:
+	if is_equal_approx(before,after):return
+	lines.append("%s · %s: %s → %s%s"%[name,param,_impact_number(before,places),_impact_number(after,places),unit])
+
+# Damage of independently emitted, owned skills using primary_power. Trigger-
+# dependent proc multipliers are unchanged; don't invent a single hit value.
+static func _perk_damage(card:int,n:int,power:float)->float:
+	match card:
+		1:return power*.85+2.*n
+		2:return power+2.*n
+		3,4:return power+3.*n
+		9:return power*(1.35+.095*n)
+		16:return power*.58
+		18:return power*(.32+.08*n)
+		22:return power*.78
+		23:return power*(.55+.10*n)
+		25:return power*(.65+.13*n)
+		27:return power*(.10+.035*n)
+		29:return power*(.48+.12*n)
+		32:return power*(.35+.14*n)
+		33:return power*(.46+.12*n)
+		35:return power*(.62+.16*n)
+		36:return power*(.30+.09*n)
+		37:return power*(.50+.13*n)
+		39:return power*(.48+.13*n)
+		41:return power*(.65+.15*n)
+		42:return power*(.34+.13*n)
+	return 0.
+
+static func ability_affected_text(card:int,role:int,p:Dictionary,r:Array,after:Array,level:int)->String:
+	if card not in [RADIUS_CARD,0,5,12,13,14,15,19,24]:return ""
+	var lines:=PackedStringArray()
+	var before_p:=p.duplicate(false);before_p.role=role;before_p.ranks=r
+	var after_p:=p.duplicate(false);after_p.role=role;after_p.ranks=after
+	if card==RADIUS_CARD:
+		for item in radius_parameters(role,before_p):
+			_impact_line(lines,str(item[0]),str(item[1]),float(item[2])*radius_scale(r),float(item[2])*radius_scale(after))
+	else:
+		var name:=H.ability_name(role)
+		var kit:=clampi(int(p.get("weapon",0)),0,2)
+		var mask:=int(p.get("form_mask",0))
+		if card in [0,5,12,13]:
+			var old_stats:=build_stats(before_p,level);var new_stats:=build_stats(after_p,level)
+			var old_hit:=float(old_stats.attack_damage);var new_hit:=float(new_stats.attack_damage)
+			_impact_line(lines,name,"урон "+str(old_stats.attack_damage_label),old_hit,new_hit)
+			# Proc damage follows the actual triggering attack. Show the typical
+			# noncritical main-hit example, not a purported fixed proc value.
+			if rnk(r,8)>0 and allowed_for(8,role):
+				var factor:=.52+.08*rnk(r,8)
+				_impact_line(lines,title(8,role),"урон от осн. удара",old_hit*factor,new_hit*factor)
+			if rnk(r,21)>0 and allowed_for(21,role):
+				var factor:=.40+.10*rnk(r,21)
+				_impact_line(lines,title(21,role),"урон от осн. добивания",old_hit*factor,new_hit*factor)
+		if card in [5,13]:
+			_impact_line(lines,name,"перезарядка",signature_cycle(role,kit,mask,r),signature_cycle(role,kit,mask,after)," с",2)
+			if role==0:_impact_line(lines,"Щит Нэмы","перезарядка",5.8/signature_frequency(r),5.8/signature_frequency(after)," с",2)
+		if card in [0,5]:
+			for id in [1,2,3,4,9,16,18,22,23,25,27,29,32,33,35,36,37,39,41,42]:
+				var n:=rnk(r,id)
+				if n<=0 or not allowed_for(id,role):continue
+				_impact_line(lines,title(id,role),"урон",_perk_damage(id,n,primary_power(level,r)),_perk_damage(id,n,primary_power(level,after)))
+				if card==5 and id in [1,2,3,4]:
+					var interval:float=[1.6,3.,2.4,1.8][id-1]
+					_impact_line(lines,title(id,role),"перезарядка",interval/cadence(r),interval/cadence(after)," с",2)
+		if card in [14,15]:
+			var a:=personal_metric(role,card,rnk(r,card),mask,rnk(r,26)>0,kit)
+			var b:=personal_metric(role,card,rnk(after,card),mask,rnk(after,26)>0,kit)
+			_impact_line(lines,name,str(a[0]).to_lower(),float(a[1]),float(b[1]),str(a[2]),int(a[3]))
+		if card==19:_impact_line(lines,name,"шанс крита",100.*minf(.35,.07*rnk(r,card)),100.*minf(.35,.07*rnk(after,card)),"%")
+		if card==24:
+			var base:=float(build_stats(before_p,level).attack_damage)
+			_impact_line(lines,name,"урон при HP <35%",base*(1.+.12*rnk(r,card)),base*(1.+.12*rnk(after,card)))
+	if lines.is_empty():return "Пока нет затронутых активных эффектов." if card==RADIUS_CARD and radius_parameters(role,before_p).is_empty() else "Текущие параметры не изменятся."
+	return "Влияет:\n"+"\n".join(lines)
+
 static func presentation(card:int,role:int,rank:int,rarity:int,p:Dictionary={},level:int=1)->Dictionary:
 	role=clampi(role,0,7)
 	if card<0 or card>=COUNT:return {}
@@ -437,7 +588,10 @@ static func presentation(card:int,role:int,rank:int,rarity:int,p:Dictionary={},l
 	var before_cd:=signature_cycle(role,int(p.get("weapon",0)),int(p.get("form_mask",0)),r)
 	var after_cd:=signature_cycle(role,int(p.get("weapon",0)),int(p.get("form_mask",0)),after)
 	match card:
-		RADIUS_CARD:cat="Область";d="Все круговые радиусы +"+pair(100.*(radius_scale(r)-1.),100.*(radius_scale(after)-1.),"%",0)
+		RADIUS_CARD:
+			cat="Область";d="Все круговые радиусы +"+pair(100.*(radius_scale(r)-1.),100.*(radius_scale(after)-1.),"%",0)
+			effect="За ранг +6% к базовым круговым радиусам. Не меняет дальность прямых лучей и скорость."
+
 		0:d="Сила способности "+pair(signature_strength(level,r),signature_strength(level,after))+"; доп. атаки "+pair(before_power,after_power)
 		1:d="Снаряды: %d → %d; бонус к урону %d → %d."%[mini(3,rank),mini(3,next),2*rank,2*next]
 		2:d="Радиус "+pair((115.+minf(125.,9.*rank))*rs,(115.+minf(125.,9.*next))*ars,"",0)+"; урон "+pair(before_power+2.*rank,after_power+2.*next)
@@ -501,7 +655,9 @@ static func presentation(card:int,role:int,rank:int,rarity:int,p:Dictionary={},l
 			var need:int=int(syn.need)
 			var other:int=int(syn.b) if card==int(syn.a) else int(syn.a)
 			evolution="Связка: %s (%s %d/%d)"%[str(syn.name),readable_name(other,role),mini(rnk(after,other),need),need]
-	return {"name":label,"flavor":title(card,role),"category":cat,"effect":effect,"delta":d,"rank":rank,"after_rank":next,"grant":amount,"cap":cap(card,role),"uncapped":cap(card,role)>=1000000,"evolution":evolution,"synergy":evolution}
+	var affected:=ability_affected_text(card,role,p,r,after,level)
+	var footer:=affected+("\n"+evolution if not evolution.is_empty() else "") if not affected.is_empty() else evolution
+	return {"name":label,"flavor":title(card,role),"category":cat,"effect":effect,"delta":d,"rank":rank,"after_rank":next,"grant":amount,"cap":cap(card,role),"uncapped":cap(card,role)>=1000000,"evolution":footer,"synergy":evolution,"affected":affected}
 # Player inventory/hover: effect currently owned at this rank, not a
 # projection of the next rarity. Secondary values are real runtime units.
 static func current_effect(card:int,role:int,rank:int,p:Dictionary={},level:int=1)->Dictionary:

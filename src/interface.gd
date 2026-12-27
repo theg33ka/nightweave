@@ -43,6 +43,7 @@ var card_accents:Array=[]
 var upgrade_footer:Label
 var card_deltas:Array=[]
 var card_evolutions:Array=[]
+var card_impacts:Array=[]
 var card_flavors:Array=[]
 var card_action_notes:Array=[]
 var wait_panel:Control
@@ -268,7 +269,7 @@ func layer_control(parent:Control)->Control:
 func clear()->void:
 	for child in base.get_children():base.remove_child(child);child.queue_free()
 	sheet=null;hud=null;veil=null;defeat_panel=null;playing=false;lan_select=null;lan_rows.clear();lan_address="";lan_port=0;role_buttons.clear();gear_buttons.clear();hud_role=-1;slots.clear();last_status.clear();form_labels.clear();card_desc.clear();card_titles.clear();card_tiers.clear();card_ranks.clear();card_glyphs.clear();upgrade_last_signature=""
-	hero_markers.clear();hero_stats.clear();form_names.clear();card_categories.clear();card_accents.clear();card_deltas.clear();card_evolutions.clear();card_flavors.clear();card_action_notes.clear();settings_focus.clear();settings_previous=null;shortcuts=null;waiting_prev=false;focused_offer=false;build_stats_signature=""
+	hero_markers.clear();hero_stats.clear();form_names.clear();card_categories.clear();card_accents.clear();card_deltas.clear();card_evolutions.clear();card_impacts.clear();card_flavors.clear();card_action_notes.clear();settings_focus.clear();settings_previous=null;shortcuts=null;waiting_prev=false;focused_offer=false;build_stats_signature=""
 	inspector=null;offer_rail=null;own_offer_visible=false;inspect_held=false;offer_tip_data.clear()
 
 func portrait(index:int)->Texture2D:
@@ -655,6 +656,14 @@ func enter()->void:
 		var delta:=txt(b,"",15,170,258,60,16,MINT);delta.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;card_deltas.append(delta)
 		var desc:=txt(b,"",15,233,258,141,15,INK);desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;desc.vertical_alignment=VERTICAL_ALIGNMENT_TOP;card_desc.append(desc)
 		var evo:=txt(b,"",15,377,258,64,13,DIM);evo.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;evo.vertical_alignment=VERTICAL_ALIGNMENT_TOP;card_evolutions.append(evo)
+		# Large builds can affect more effects than fit in the card: the footer
+		# scrolls, while the same complete list is also in the Alt tooltip.
+		var impact:=RichTextLabel.new();b.add_child(impact)
+		impact.position=Vector2(15,316);impact.size=Vector2(258,125)
+		impact.bbcode_enabled=false;impact.scroll_active=true;impact.scroll_following=false
+		impact.selection_enabled=false;impact.mouse_filter=Control.MOUSE_FILTER_PASS;impact.focus_mode=Control.FOCUS_NONE
+		impact.add_theme_font_size_override("normal_font_size",12);impact.add_theme_color_override("default_color",MINT)
+		impact.hide();card_impacts.append(impact)
 		var flavor:=txt(b,"",0,0,1,1,12,DIM);flavor.hide();card_flavors.append(flavor)
 	wait_panel=Control.new();upgrade_overlay.add_child(wait_panel);wait_panel.hide();wait_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var wait_card:=panel(wait_panel,Rect2(420,265,440,184),Color("#1a2540"),CLASS_EVOLUTION,12)
@@ -774,6 +783,7 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 				var class_color:Color=CLASS_EVOLUTION
 				var card:=Upgrades.TRANSFORM
 				var tip_data:Dictionary={}
+				var affected_offer:=false
 				if hero_pick:
 					var form_index:=int(evolution[i]);var form:Dictionary=hero.forms[form_index]
 					card_tiers[i].text="1 ИЗ 3  ·  КЛАССОВОЕ"
@@ -798,6 +808,7 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 					var rank:=int(p.ranks[card])
 					var view:Dictionary=Upgrades.presentation(card,int(p.role),rank,rarity,p,int(frame.lv))
 					var current:Dictionary=Upgrades.current_effect(card,int(p.role),rank,p,int(frame.lv))
+					affected_offer=not str(view.get("affected","")).is_empty()
 					card_tiers[i].text=Upgrades.RARITY_NAMES[rarity].to_upper()+" · "+class_tag
 					card_categories[i].text=class_tag+" · "+(str(hero.name) if class_tag=="КЛАССОВОЕ" else str(view.category))
 					card_titles[i].text=str(view.name)
@@ -813,8 +824,18 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 					var total:="Сейчас: "+str(current.get("total",current.get("summary","Нет")))+"\nПосле выбора: "+str(view.delta)
 					tip_data={"name":view.name,"class":class_tag+(" · "+str(hero.name) if class_tag=="КЛАССОВОЕ" else "")+" · "+Upgrades.RARITY_NAMES[rarity],"rank":str(rank)+" → "+str(view.after_rank),"total":total,"effect":view.effect,"extra":view.evolution,"color":class_color}
 
-				_fit_card_body(card_desc[i],16,12)
-				_fit_card_body(card_evolutions[i],14,11)
+				# Quantitative impact has its own colored, scrollable card footer.
+				# Reset both footer and description when a card slot gets reused.
+				card_desc[i].size.y=80. if affected_offer else 141.
+				_fit_card_body(card_desc[i],16,11 if affected_offer else 12)
+				card_evolutions[i].visible=not affected_offer
+				card_impacts[i].visible=affected_offer
+				if affected_offer:
+					card_impacts[i].text=card_evolutions[i].text
+					card_impacts[i].scroll_to_line(0)
+				else:
+					card_impacts[i].text=""
+					_fit_card_body(card_evolutions[i],14,11)
 				_fit_card_body(card_deltas[i],16,12)
 				card_accents[i].add_theme_stylebox_override("panel",tone(Color("#1d2940").lerp(class_color,.055),Color.TRANSPARENT,7))
 				card_tiers[i].add_theme_color_override("font_color",rarity_color)

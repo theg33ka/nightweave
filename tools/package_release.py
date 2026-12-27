@@ -51,6 +51,7 @@ def build(editor, output, tag, wix=None):
     run(prefix + ["--import"], 600)
     for script in ("release_updates_qa.gd", "encounter_rules_qa.gd", "artillery_balance_qa.gd", "r7_class_qa.gd", "r7_gameplay_qa.gd", "r8_identity_qa.gd", "r9_qa.gd", "r9_description_qa.gd", "r10_qa.gd", "r11_motion_qa.gd", "sfx_r5_qa.gd"):
         run(prefix + ["--script", f"res://tests/{script}"])
+    run(prefix + ["--script", "res://tests/art_upgrade_integration_qa.gd", "--", "--assets"])
     exe = payload / GAME_EXE
     run(prefix + ["--export-release", "Windows Desktop", exe], 600)
     if exe.stat().st_size < 1_000_000 or exe.read_bytes()[:2] != b"MZ":

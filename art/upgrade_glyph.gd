@@ -4,13 +4,28 @@ extends Control
 var kind:=0
 var role:=0
 var form_index:=-1
+var signature_kit:=-1
 var compact:=false
 var tint:=Color("#a3e6da")
+static var _icons:Dictionary={}
+static func icon_path(card:int,hero:int,form:int=-1)->String:
+	if form>=0:return "res://assets/upgrades/h%02d/form_%d.png"%[hero+1,form]
+	if card in [14,15,26] or card in range(27,43):
+		return "res://assets/upgrades/h%02d/card_%02d.png"%[hero+1,card]
+	return "res://assets/upgrades/card_%02d.png"%card
+static func icon_texture(card:int,hero:int,form:int=-1)->Texture2D:
+	var path:=icon_path(card,hero,form)
+	if not _icons.has(path) and ResourceLoader.exists(path):
+		_icons[path]=load(path) as Texture2D
+	return _icons.get(path) as Texture2D
 func apply(card:int,hero:int,color:Color)->void:
-	kind=card;role=hero;form_index=-1;tint=color
+	kind=card;role=hero;form_index=-1;signature_kit=-1;tint=color
 	queue_redraw()
 func apply_form(hero:int,form:int,color:Color)->void:
-	kind=26;role=hero;form_index=form;tint=color
+	kind=26;role=hero;form_index=form;signature_kit=-1;tint=color
+	queue_redraw()
+func apply_signature(hero:int,kit:int,color:Color)->void:
+	kind=14;role=hero;form_index=-1;signature_kit=clampi(kit,0,2);tint=color
 	queue_redraw()
 func set_compact(value:bool)->void:
 	compact=value;queue_redraw()
@@ -41,6 +56,22 @@ func _draw()->void:
 		draw_circle(c,34.,Color(tint,.08))
 		ring(c,33.,Color(tint,.16),1.)
 		draw_arc(c,30.,-PI*.8,-PI*.17,30,ink,1.4,true)
+	# Draw original full-color artwork in both the card and the small owned-icon strip.
+	# Preserve legacy glyphs for absent assets during development; never recolor class artwork.
+	var side:=minf(minf(size.x,size.y),60.)
+	var rect:=Rect2(c-Vector2.ONE*side*.5,Vector2.ONE*side)
+	if signature_kit>=0:
+		var path:="res://assets/heroes/h%02d/skills.png"%(role+1)
+		if not _icons.has(path) and ResourceLoader.exists(path):_icons[path]=load(path) as Texture2D
+		var sheet:=_icons.get(path) as Texture2D
+		if sheet!=null:
+			draw_texture_rect_region(sheet,rect,Rect2(signature_kit*48,0,48,48),Color.WHITE)
+			return
+	else:
+		var icon:=icon_texture(kind,role,form_index)
+		if icon!=null:
+			draw_texture_rect(icon,rect,false,Color.WHITE)
+			return
 	# Two classes of personal upgrade share a heroine motif but have visibly different secondary symbols.
 	if kind==26 or kind in [14,15]:
 		match role:

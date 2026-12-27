@@ -96,7 +96,7 @@ func _entries(p:Dictionary,level:int)->Array:
 	var result:Array=[]
 	var details:=PackedStringArray()
 	for d in stats.get("signature_details",[]):details.append(str(d))
-	result.append({"kind":"signature","card":14,"form":-1,"role":role,"class":"ЛИЧНОЕ","rank":"Б","name":str(stats.get("ability_name",H.ability_name(role))),"total":"Сила %.1f  ·  интервал %.2f с\n%s"%[float(stats.signature_strength),float(stats.signature_cd),"  ·  ".join(details)],"effect":str(stats.get("ability_description",H.ability_description(role))),"extra":"","color":PERSONAL})
+	result.append({"kind":"signature","card":14,"form":-1,"role":role,"kit":int(p.get("weapon",0)),"class":"ЛИЧНОЕ","rank":"Б","name":str(stats.get("ability_name",H.ability_name(role))),"total":"Сила %.1f  ·  интервал %.2f с\n%s"%[float(stats.signature_strength),float(stats.signature_cd),"  ·  ".join(details)],"effect":str(stats.get("ability_description",H.ability_description(role))),"extra":"","color":PERSONAL})
 	for n in 3:
 		if (int(p.get("form_mask",0))&(1<<n))!=0:
 			var form:Dictionary=H.HEROES[role].forms[n]
@@ -134,6 +134,7 @@ func _glyph(parent:Control,e:Dictionary,x:float,y:float,scale_amount:float,compa
 	var g:=Glyph.new();parent.add_child(g);g.position=Vector2(x,y);g.size=Vector2(74,70);g.scale=Vector2(scale_amount,scale_amount)
 	g.set_compact(compact_mode)
 	if str(e.kind)=="form":g.apply_form(int(e.role),int(e.form),e.color)
+	elif str(e.kind)=="signature":g.apply_signature(int(e.role),int(e.get("kit",0)),e.color)
 	else:g.apply(int(e.card),int(e.role),e.color)
 	return g
 func _tile(parent:Control,e:Dictionary,x:float,y:float,w:float,h:float,ctx:String)->Button:
