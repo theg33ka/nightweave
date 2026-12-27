@@ -64,6 +64,7 @@ var _old_p := {}
 var _old_fx_players := {}
 var _run_distance := {}
 var _old_run_distance := {}
+var _visual_turns:Dictionary={}
 var _old_m := {}
 var _old_s := {}
 var _center := Vector2.ZERO
@@ -97,6 +98,7 @@ func set_frame(frame: Dictionary, local_id: int) -> void:
 		return
 	var jump := not _ready_frame or stamp < _time or stamp - _time > 0.5
 	if jump:
+		_visual_turns.clear()
 		_old_m.clear()
 		_old_s.clear()
 		_old_p.clear()
@@ -571,7 +573,15 @@ func _draw_people() -> void:
 		if aim.length_squared() < 0.01:
 			aim = Vector2.RIGHT
 		aim = aim.normalized()
-		var face:Vector2=Vector2(data.get("move_dir",aim)) if data.get("moving",false) and float(data.get("action_age",999.))>.4 else aim
+		var in_cast:=float(data.get("action_age",999.))<.4
+		var face:Vector2=Vector2(data.get("cast_dir",aim)) if in_cast else Vector2(data.get("move_dir",aim))
+		var desired:=HeroMotion.attack_row(face)
+		if not _visual_turns.has(id):_visual_turns[id]={}
+		var turn:Dictionary=_visual_turns[id]
+		if not in_cast and not bool(data.get("moving",false)) and turn.has("row"):desired=int(turn.row)
+		var rendered:=HeroMotion.turn_step(turn,desired,_clock)
+		data["render_sector"]=rendered
+		face=HeroMotion.sector_vector(rendered)
 		var sx := -1.0 if face.x < -0.06 else 1.0
 		var before: Vector2 = _old_p.get(id, p)
 		var rate := clampf(before.distance_to(p) / maxf(_step, 0.006) / 160.0, 0.0, 1.0)

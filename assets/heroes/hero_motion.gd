@@ -11,8 +11,35 @@ static var _sheets: Dictionary = {}
 static var _runs: Dictionary = {}
 static var _hybrids: Dictionary = {}
 static var _attacks:Dictionary={}
+static var _diagonal_runs:Dictionary={}
+const TURN_BEAT:=.050
 static func attack_row(aim:Vector2)->int:
 	return posmod(roundi((aim.angle()+PI*.5)/(PI*.25)),8) if not aim.is_zero_approx() else 2
+
+# Renderer-only turn state. Keep physics/input and travel-driven gait unchanged.
+# A 90° turn passes through its diagonal, 180° through three sectors.
+static func turn_step(state:Dictionary,target:int,stamp:float)->int:
+	target=posmod(target,8)
+	if not state.has("row") or stamp<float(state.get("stamp",-1.)):
+		state.clear();state["row"]=target;state["hold"]=stamp;state["stamp"]=stamp;state["sign"]=1
+		return target
+	state["stamp"]=stamp
+	var current:=int(state.row)
+	if current==target or stamp<float(state.hold):return current
+	var delta:=posmod(target-current+4,8)-4
+	var sign_step:=int(state.get("sign",1)) if delta==-4 else (1 if delta>0 else -1)
+	state["sign"]=sign_step
+	# Never skip intermediate sectors even if render FPS drops.
+	state["row"]=posmod(current+sign_step,8);state["hold"]=stamp+TURN_BEAT
+	return int(state.row)
+
+static func sector_vector(sector:int)->Vector2:
+	return Vector2.from_angle(-PI*.5+PI*.25*posmod(sector,8))
+
+static func movement_region(data:Dictionary,world_time:float)->Vector2i:
+	var sector:=posmod(int(data.get("render_sector",attack_row(Vector2(data.get("move_dir",Vector2.RIGHT))))),8)
+	var row:int=int((sector-1)/2) if sector%2==1 else int([0,3,1,2][sector/2])
+	return Vector2i(run_column(data,world_time),row)
 
 static func _beat(age:float,ends:Array) -> int:
 	for i in ends.size():
@@ -73,7 +100,7 @@ static func draw(canv:Node2D, hero_index:int, foot:Vector2, sx:float, data:Dicti
 		if ResourceLoader.exists(path8):_attacks[hero_index]=load(path8) as Texture2D
 	if f.y==2 and _attacks.has(hero_index):
 		tex=_attacks[hero_index] as Texture2D
-		f=Vector2i(clampi(f.x/2,0,3),attack_row(Vector2(data.get("cast_dir",data.get("f",Vector2.RIGHT)))))
+		f=Vector2i(clampi(f.x/2,0,3),posmod(int(data.get("render_sector",attack_row(Vector2(data.get("cast_dir",data.get("f",Vector2.RIGHT)))))),8))
 		sx=1.
 	elif clip=="cast_walk":
 		if not _hybrids.has(hero_index):
@@ -90,10 +117,18 @@ static func draw(canv:Node2D, hero_index:int, foot:Vector2, sx:float, data:Dicti
 		if not _runs.has(hero_index):
 			_runs[hero_index] = load("res://assets/heroes/h%02d/run4.png" % (hero_index+1))
 		tex = _runs[hero_index] as Texture2D
-		var v:Vector2 = data.get("move_dir",Vector2.RIGHT)
-		var row := (0 if v.y < 0 else 1) if absf(v.y)>absf(v.x) else (2 if v.x<0 else 3)
-		f = Vector2i(run_column(data,world_time),row)
-		sx = 1.0
+		var sector:=posmod(int(data.get("render_sector",attack_row(Vector2(data.get("move_dir",Vector2.RIGHT))))),8)
+		if sector%2==1:
+			if not _diagonal_runs.has(hero_index):
+				var pathdiag:="res://assets/heroes/h%02d/run_diag.png"%(hero_index+1)
+				if ResourceLoader.exists(pathdiag):_diagonal_runs[hero_index]=load(pathdiag) as Texture2D
+			if _diagonal_runs.has(hero_index):
+				tex=_diagonal_runs[hero_index] as Texture2D
+				f=Vector2i(run_column(data,world_time),int((sector-1)/2))
+			else:
+				f=Vector2i(run_column(data,world_time),[0,3,1,2][int((sector+1)%8/2)])
+		else:f=Vector2i(run_column(data,world_time),[0,3,1,2][sector/2])
+		sx=1.0
 	canv.draw_set_transform(foot.round(),0.0,Vector2(-1.0 if sx<0 else 1.0,1.0)*scale_px)
 	canv.draw_texture_rect_region(tex,Rect2(-FOOT,CELL),Rect2(Vector2(f)*CELL,CELL),tint,false,true)
 	canv.draw_set_transform(Vector2.ZERO,0.0)
