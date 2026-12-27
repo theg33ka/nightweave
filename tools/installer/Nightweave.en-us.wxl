@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization xmlns="http://wixtoolset.org/schemas/v4/wxl" Culture="en-US">
+  <String Id="InstallDirDlgTitle" Value="{\WixUI_Font_Title}Choose the parent folder" />
+  <String Id="InstallDirDlgDescription" Value="Nightweave uses its own game folder." />
+  <String Id="InstallDirDlgFolderLabel" Value="Choose a parent folder (for example, G:\Games). Setup creates a Nightweave subfolder. If the selected folder is already named Nightweave, it is used directly." />
+  <String Id="VerifyReadyDlgInstallText" Value="Nightweave will be installed to:&#13;&#10;[INSTALLFOLDER]&#13;&#10;&#13;&#10;Click Install to proceed, or Back to change the folder." />
+</WixLocalization>

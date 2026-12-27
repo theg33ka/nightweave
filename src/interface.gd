@@ -114,6 +114,37 @@ var veil_head:Label
 var veil_note:Label
 var veil_count:Label
 var veil_ready:Button
+var ready_self:Label
+var ready_peer:Label
+var ready_players:Dictionary={}
+var ready_myid:=1
+
+func readiness(status:Dictionary)->Array:
+	var own:=true
+	var friend:=true
+	var phase:=String(status.get("phase","live"))
+	for id in ready_players:
+		var row:Dictionary=ready_players[id]
+		var ready:bool=bool(row.autoup) or (int(row.pending)<=0 and row.evolve.is_empty()) if phase=="upgrade" else true
+		for blocker in status.get("blockers",[]):
+			if int(blocker.peer)==int(id):ready=false
+		if int(id)==ready_myid:own=ready
+		else:friend=ready
+	return [own,friend]
+
+func readiness_text(status:Dictionary)->String:
+	var flags:=readiness(status)
+	return "Вы: "+("✓ готовы" if flags[0] else "○ не готовы")+("    ·    Друг: "+("✓ готов" if flags[1] else "○ не готов") if ready_players.size()>1 else "")
+
+func _refresh_readiness()->void:
+	if not playing or not is_instance_valid(ready_self):return
+	var flags:=readiness(last_pause_status)
+	ready_self.text="✓ ВЫ ГОТОВЫ" if flags[0] else "○ ВЫ НЕ ГОТОВЫ"
+	ready_self.add_theme_color_override("font_color",MINT if flags[0] else CORAL)
+	ready_peer.visible=ready_players.size()>1
+	ready_peer.text="✓ ДРУГ ГОТОВ" if flags[1] else "○ ДРУГ НЕ ГОТОВ"
+	ready_peer.add_theme_color_override("font_color",MINT if flags[1] else CORAL)
+	inventory_wait.text=readiness_text(last_pause_status)+"  ·  ЛКМ — напомнить"
 var armory:=0
 var gear_buttons:Array=[]
 var gear_desc:Label
@@ -497,6 +528,8 @@ func lobby(is_host:bool,note:String)->void:
 	txt(sheet,"Забег начнётся, когда оба игрока будут в комнате.",399,252,480,33,16,DIM)
 	panel(sheet,Rect2(396,306,488,153),Color("#0e1426"),LINE,16)
 	message=txt(sheet,note,410,323,460,122,19,INK);_wrap_label(message)
+	var status:=txt(sheet,"Вы: в комнате" if is_host else "Вы: подключение",402,463,200,23,14,MINT);center(status)
+	var other:=txt(sheet,"Друг: не подключён",606,463,275,23,14,CORAL);center(other)
 	var back:=btn(sheet,"Назад в меню",396,491,488,54,func():action.emit("exit",null),true)
 	back.grab_focus()
 
@@ -535,7 +568,7 @@ func selection_lobby(entries:Dictionary,my_id:int,note:String)->void:
 	else:
 		txt(sheet,"Один герой — один игрок. Выбор друга отмечен на карточке.",74,422,650,55,18,DIM)
 	panel(sheet,Rect2(771,367,451,223),Color("#0e1426"),LINE,15)
-	txt(sheet,"НАПАРНИК"+(" • ГОТОВ" if other.get("ready",false) else ""),790,377,412,29,17,MINT)
+	txt(sheet,"✓ НАПАРНИК ГОТОВ" if other.get("ready",false) else "○ НАПАРНИК НЕ ГОТОВ",790,377,412,29,17,MINT if other.get("ready",false) else CORAL)
 	var other_role:=int(other.get("role",-1))
 	if other_role>=0:
 		picture(sheet,portrait_thumbnail(other_role),790,420,112,112,true)
@@ -546,7 +579,7 @@ func selection_lobby(entries:Dictionary,my_id:int,note:String)->void:
 	var back:=btn(sheet,"Назад",57,608,223,46,func():action.emit("exit",null))
 	var ready:=btn(sheet,"Отменить готовность" if mine.ready else "Готова",771,608,451,46,func():action.emit("lobby_ready",not bool(mine.ready)),true)
 	ready.name="LobbyReady";ready.disabled=chosen<0
-	txt(sheet,"Забег начинается, когда готовы оба.",298,614,450,35,16,DIM)
+	txt(sheet,"✓ ВЫ ГОТОВЫ · ЛКМ — напомнить" if mine.ready else "○ ВЫ НЕ ГОТОВЫ · выберите героиню",298,614,450,35,16,MINT if mine.ready else CORAL)
 
 func notice(s:String)->void:
 	if is_instance_valid(message):
@@ -684,6 +717,8 @@ func enter()->void:
 	build_stats_label=txt(veil,"",354,418,572,54,15,MINT);center(build_stats_label);_wrap_label(build_stats_label,false)
 	veil_ready=btn(veil,"Я готов",351,488,277,54,func():action.emit("ready",null),true)
 	btn(veil,"В меню",652,488,277,54,func():action.emit("exit",null))
+	ready_self=txt(veil,"",354,550,274,28,15,MINT);center(ready_self)
+	ready_peer=txt(veil,"",652,550,274,28,15,MINT);center(ready_peer)
 	veil.visible=false
 	ability_rail=AbilityRail.new();base.add_child(ability_rail)
 	inspector=InspectUI.new();base.add_child(inspector);inspector.bind(self)
@@ -694,6 +729,8 @@ func enter()->void:
 func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 	if not playing or not frame.get("players",{}).has(myid):return
 	var p:Dictionary=frame.players[myid]
+	ready_players=frame.players;ready_myid=myid
+	_refresh_readiness()
 	var time:=int(frame.t)
 	if hud_role!=int(p.role):
 		hud_role=int(p.role)
@@ -768,7 +805,7 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 			if int(pid)!=myid:
 				var q:Dictionary=frame.players[pid]
 				friend_ready=bool(q.autoup) or (int(q.pending)<=0 and q.evolve.is_empty())
-		upgrade_info.text=("Пауза · 1–3" if hero_pick else "Пауза · выборов: %d"%int(p.pending))+(" · друг готов" if friend_ready and frame.players.size()>1 else (" · друг выбирает" if frame.players.size()>1 else ""))
+		upgrade_info.text=("Пауза · 1-3" if hero_pick else "Пауза · выборов: %d"%int(p.pending))+"    ·    "+readiness_text({"phase":"upgrade","blockers":last_pause_status.get("blockers",[])})
 		if not hero_pick and int(p.get("migration_credits",0))>0:
 			upgrade_info.text="Старые очки: %d · +1 ранг · 1 / 2 / 3 / 4"%int(p.migration_credits)
 		var signature:=str([hero_pick,evolution,p.cards,p.get("card_rarity",[]),p.get("offer_seq",0),p.ranks,p.role,p.get("weapon",0),p.get("form_mask",0),p.get("migration_credits",0),frame.lv])
@@ -853,7 +890,7 @@ func render(frame:Dictionary,myid:int,auto:bool,net_mode:String)->void:
 		if upgrade_pending or upgrade_phase:
 			level_label.text="УЛУЧШЕНИЯ · ОЖИДАНИЕ"
 			upgrade_info.text="Общая пауза до готовности"
-			wait_status.text="Ждём, пока друг закончит выбор." if upgrade_pending else "Ждём возвращения игрока или закрытия инвентаря."
+			wait_status.text=readiness_text({"phase":"upgrade","blockers":last_pause_status.get("blockers",[])})+"\nЛКМ на свободном месте — напомнить."
 			offer_rail.size.y=560.
 	ability_rail.refresh(p,int(frame.lv))
 	inspector.refresh(frame,myid)
@@ -887,6 +924,7 @@ func defeat(frame:Dictionary,net_mode:String,recorded:bool=true)->void:
 func pause_view(status:Dictionary)->void:
 	if not playing:return
 	last_pause_status=status
+	_refresh_readiness()
 	var phase:String=status.get("phase","live")
 	upgrade_phase=phase=="upgrade"
 	var ordinary:=phase in ["paused","countdown"]
@@ -895,7 +933,7 @@ func pause_view(status:Dictionary)->void:
 	inventory_wait.visible=phase=="inventory" and not inventory_open()
 	if upgrade_phase and not own_offer_visible:
 		level_label.text="УЛУЧШЕНИЯ · ОЖИДАНИЕ";upgrade_info.text="Общая пауза до готовности"
-		wait_status.text="Ждём, пока друг закончит выбор." if upgrade_pending else "Ждём возвращения игрока или закрытия инвентаря."
+		wait_status.text=readiness_text(status)+"\nЛКМ на свободном месте — напомнить."
 		offer_rail.size.y=560.
 	_sync_offer_visibility()
 	if not ordinary:return

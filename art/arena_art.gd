@@ -76,6 +76,27 @@ var _mob_hp := {}
 var _hurt_at := {}
 var _hero_hp := {}
 var _hero_hurt := {}
+var _pred_active:=false
+var _pred_position:=Vector2.ZERO
+var _pred_move_dir:=Vector2.RIGHT
+var _pred_moving:=false
+var _pred_distance:=0.
+var _pred_clock:=0.
+var _hp_bar_ids:Dictionary={}
+var _damage_notes:Dictionary={}
+
+func clear_prediction()->void:
+	_pred_active=false
+
+func present_prediction(pos:Vector2,direction:Vector2,moving:bool)->void:
+	if not _pred_active:
+		_pred_distance=float(_run_distance.get(_local,0.));_pred_clock=_clock
+	elif moving:
+		var step:=pos.distance_to(_pred_position)
+		if step<100.:_pred_distance+=step
+	_pred_active=true;_pred_position=pos;_pred_move_dir=direction;_pred_moving=moving
+	_update_view()
+	queue_redraw()
 
 func _ready() -> void:
 	scale = Vector2.ONE * WORLD_ZOOM
@@ -98,7 +119,7 @@ func set_frame(frame: Dictionary, local_id: int) -> void:
 		return
 	var jump := not _ready_frame or stamp < _time or stamp - _time > 0.5
 	if jump:
-		_visual_turns.clear()
+		_visual_turns.clear();_damage_notes.clear()
 		_old_m.clear()
 		_old_s.clear()
 		_old_p.clear()
@@ -115,6 +136,13 @@ func set_frame(frame: Dictionary, local_id: int) -> void:
 			_old_p[int(k)] = old_players[k].get("p", Vector2.ZERO)
 	_update_run_distance(frame, jump)
 	_record_hits(frame, stamp, jump)
+	for e in frame.get("damage_events",[]):
+		var id:=int(e.id)
+		if _damage_notes.has(id):continue
+		_damage_notes[id]=e
+		if _damage_notes.size()>96:_damage_notes.erase(_damage_notes.keys()[0])
+	for id in _damage_notes.keys():
+		if stamp-float(_damage_notes[id].born)>1.1:_damage_notes.erase(id)
 	_prev_time = stamp if jump else _time
 	_time = stamp
 	_step = 0.0 if jump else clampf(_time - _prev_time, 0.0, 0.120)
@@ -180,6 +208,7 @@ func _process(dt: float) -> void:
 		return
 	var last := _interp
 	_age += minf(dt, 0.125)
+	if _pred_active:_pred_clock+=minf(dt,.125)
 	_update_view()
 	if not is_equal_approx(last, _interp):
 		queue_redraw()
@@ -195,7 +224,7 @@ func _update_view() -> void:
 		local_player = _players_now.values()[0]
 	if not local_player.is_empty():
 		var final_p: Vector2 = local_player.get("p", Vector2.ZERO)
-		_cam = _blended(_old_p, _local, final_p)
+		_cam = _pred_position if _pred_active else _blended(_old_p, _local, final_p)
 
 func _blended(map: Dictionary, key: int, now: Vector2) -> Vector2:
 	var before: Vector2 = map.get(key, now)
@@ -228,6 +257,7 @@ func _draw() -> void:
 	HeroEffects.draw(self,_frame.get("hero_fx",[]),_cam,_center,_clock,maxf(0.,_time-_clock),_draw_attached_fx())
 	_draw_people()
 	_draw_fx(true)
+	_draw_damage_numbers()
 
 func _effect_center(effect:Dictionary)->Vector2:
 	var id:=int(effect.get("anchor",-1))
@@ -429,8 +459,26 @@ func _draw_gems() -> void:
 		_diamond(pos + Vector2(0, -y), r * 0.63, r, c.darkened(0.18))
 		draw_line(pos + Vector2(0, -r - y), pos + Vector2(r * 0.62, -y), c, 1.2, true)
 
+func _select_hp_bars(mobs:PackedVector2Array)->void:
+	_hp_bar_ids.clear()
+	var candidates:Array=[]
+	for i in range(0,mobs.size()-2,3):
+		if mobs[i+2].x>=.9999:continue
+		var point:=_screen(_blended(_old_m,int(mobs[i+1].x),mobs[i]))
+		if not _onscreen(point,20.):continue
+		var recent:=maxf(0.,1.-(_clock-float(_hurt_at.get(int(mobs[i+1].x),-100.))))
+		var score:=recent*4.+(1.-mobs[i+2].x)-point.distance_to(_center)*.001
+		candidates.append({"id":int(mobs[i+1].x),"p":point,"score":score})
+	candidates.sort_custom(func(a,b):return float(a.score)>float(b.score))
+	var occupied:Dictionary={}
+	for candidate in candidates:
+		var cell:=Vector2i((Vector2(candidate.p)/Vector2(54.,42.)).floor())
+		if occupied.has(cell):continue
+		occupied[cell]=true;_hp_bar_ids[int(candidate.id)]=true
+		if _hp_bar_ids.size()>=18:break
 func _draw_mobs() -> void:
 	var mobs: PackedVector2Array = _frame.get("mobs", _empty)
+	_select_hp_bars(mobs)
 	# A flying wisp must not disappear behind the broad guardian. Only this
 	# new airborne layer is deferred; the original ground-enemy order stands.
 	var airborne := PackedInt32Array()
@@ -507,15 +555,41 @@ func _draw_mob(mobs: PackedVector2Array, i: int) -> void:
 		var r_hit := sz.x*0.32 + (1.0-hit)*3.5
 		var a_hit := float(id % 19) * 0.57
 		draw_arc(pos,r_hit,a_hit,a_hit+1.15,8,Color(CHALK,0.65*hit),1.6,true)
-	if kind == 3:
-		draw_arc(pos, 34.0, -PI * 0.85, -PI * 0.15, 20, Color("#633b57"), 2.5, true)
-		if hp > 0.01:
-			draw_arc(pos, 34.0, -PI * 0.85, -PI * 0.85 + hp * PI * 0.7, 18, CORAL, 2.5, true)
-	elif kind >= 4 and hp < 0.995 and _clock-float(_hurt_at.get(id,-5.0)) < 0.2:
-		var bar_width := 28.0 if kind == MOB_GUARDIAN else 20.0
-		var start := pos - Vector2(bar_width*0.5,sz.y*0.49)
-		draw_line(start,start+Vector2(bar_width,0),INK,3.0)
-		draw_line(start,start+Vector2(bar_width*hp,0),CORAL,1.5)
+	if hp<.9999 and _hp_bar_ids.has(id):
+		var bar_width:=22. if kind==3 or kind==MOB_GUARDIAN else 14.
+		var start:=pos-Vector2(bar_width*.5,sz.y*.52+2.)
+		draw_line(start,start+Vector2(bar_width,0),Color(INK,.84),2.0)
+		draw_line(start,start+Vector2(bar_width*hp,0),Color("#e9a1a1"),1.0)
+
+func _draw_damage_numbers()->void:
+	var notes:Array=[]
+	for e in _damage_notes.values():
+		var age:=maxf(0.,_clock-float(e.born))
+		if age>=1.02:continue
+		var point:=_screen(Vector2(e.p))
+		if not _onscreen(point,16.):continue
+		notes.append({"e":e,"age":age,"p":point,"score":(5. if e.crit else 0.)-age*2.-point.distance_to(_center)*.002})
+	notes.sort_custom(func(a,b):return float(a.score)>float(b.score))
+	var cells:Dictionary={}
+	var count:=0
+	var font:=ThemeDB.fallback_font
+	for note in notes:
+		var e:Dictionary=note.e
+		var at:Vector2=note.p
+		var cell:=Vector2i((at/Vector2(42.,34.)).floor())
+		var number:=int(cells.get(cell,0))
+		if number>=2:continue
+		cells[cell]=number+1
+		var age:=float(note.age)
+		var alpha:=clampf(1.-smoothstep(.20,1.02,age),0.,1.)
+		var label:=str(maxi(1,roundi(float(e.amount)))) if float(e.amount)>=1. else "%.1f"%float(e.amount)
+		var size:=10
+		var width:=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+		at+=Vector2(-width*.5+float(int(e.id)%5-2)*2.,-17.-24.*age-number*10.)
+		draw_string(font,at+Vector2(1,1),label,HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color(INK,alpha*.65))
+		draw_string(font,at,label,HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color(Color("#ff6269") if e.crit else Color.WHITE,alpha))
+		count+=1
+		if count>=32:break
 
 func _draw_shots() -> void:
 	var shots: PackedVector2Array = _frame.get("shots", _empty)
@@ -564,6 +638,8 @@ func _draw_people() -> void:
 		var p: Vector2 = data.get("p", Vector2.ZERO)
 		var pos := _screen(_blended(_old_p, id, p))
 		var is_local := id == _local
+		if is_local and _pred_active:
+			p=_pred_position;pos=_screen(p);data.move_dir=_pred_move_dir;data.moving=_pred_moving;data.run_distance=_pred_distance
 		var tone := MINT if is_local else CORAL
 		var down := float(data.get("down", 0.0)) > 0.0
 		if not _onscreen(pos, -26.0) and not is_local:
@@ -573,20 +649,27 @@ func _draw_people() -> void:
 		if aim.length_squared() < 0.01:
 			aim = Vector2.RIGHT
 		aim = aim.normalized()
-		var in_cast:=float(data.get("action_age",999.))<.4
-		var face:Vector2=Vector2(data.get("cast_dir",aim)) if in_cast else Vector2(data.get("move_dir",aim))
-		var desired:=HeroMotion.attack_row(face)
+		var stamp:=_pred_clock if is_local and _pred_active else _clock
+		var actual_cast:=float(data.get("action_age",999.))<.4
 		if not _visual_turns.has(id):_visual_turns[id]={}
 		var turn:Dictionary=_visual_turns[id]
+		var serial:=int(data.get("cast_serial",0))
+		# A new strike requests a committed facing. First turn through 45°
+		# poses; then play its directional attack atlas, never the wrong row.
+		# The short presentation phase may lag the impact VFX at extreme angles.
+		if actual_cast and int(turn.get("cast_serial",-1))!=serial:
+			turn.cast_serial=serial;turn.cast_row=HeroMotion.cast_sector(data);turn.cast_started=-1.
+		var cast_started:=float(turn.get("cast_started",-2.))
+		var in_cast:=turn.has("cast_row") and (cast_started<0. or stamp-cast_started<.4)
+		var face:Vector2=HeroMotion.sector_vector(int(turn.cast_row)) if in_cast else Vector2(data.get("move_dir",aim))
+		var desired:=HeroMotion.attack_row(face)
 		if not in_cast and not bool(data.get("moving",false)) and turn.has("row"):desired=int(turn.row)
-		# A strike's direction is authoritative for the short attack pose. Turn
-		# interpolation remains for locomotion; resume walking from that facing.
-		var rendered:int
-		if in_cast:
-			rendered=desired
-			turn["row"]=desired;turn["stamp"]=_clock;turn["hold"]=_clock
-			if not turn.has("sign"):turn["sign"]=1
-		else:rendered=HeroMotion.turn_step(turn,desired,_clock)
+		var rendered:=HeroMotion.turn_step(turn,desired,stamp)
+		if in_cast and rendered==desired:
+			if cast_started<0.:turn.cast_started=stamp;cast_started=stamp
+			data.action_age=stamp-cast_started
+			data.cast_dir=HeroMotion.sector_vector(desired)
+		else:data.action_age=999.
 		data["render_sector"]=rendered
 		face=HeroMotion.sector_vector(rendered)
 		var sx := -1.0 if face.x < -0.06 else 1.0

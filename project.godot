@@ -3,7 +3,7 @@ config_version=5
 [application]
 config/name="Nightweave Visual"
 config/description="Ночная вахта • оригинальная бесконечная кооперативная арена."
-config/version="1.5.3"
+config/version="1.5.4"
 config/icon="res://art/mark.svg"
 config/windows_native_icon="res://art/nightweave.ico"
 run/main_scene="res://main.tscn"

@@ -54,10 +54,10 @@ static func hit(sim,p:Dictionary,mid:int,power:float,push:Vector2)->void:
 	var id:Variant=sim.players.find_key(p) if not p.is_empty() else null
 	if id==null:sim.damage(mid,power,push)
 	else:
-		var actual:=power
-		if rank(p,19)>0 and sim.rng.randf()<minf(.35,.07*rank(p,19)):
-			actual*=1.7;sim.drop_fx(sim.mobs[mid].p,2,.19)
-		sim.primary_hit(int(id),mid,actual,push)
+		var critical:bool=rank(p,19)>0 and sim.rng.randf()<minf(.35,.07*rank(p,19))
+		var actual:=power*(1.7 if critical else 1.)
+		if critical:sim.drop_fx(sim.mobs[mid].p,2,.19)
+		sim.primary_hit(int(id),mid,actual,push,critical)
 
 static func variant(p:Dictionary)->int:return clampi(int(p.get("weapon",0)),0,2)
 static func cooldown(p:Dictionary,_base:float=0.)->float:
@@ -156,6 +156,60 @@ static func on_hit(sim,_p:Dictionary,_s:Dictionary,m:Dictionary,mid:int)->void:
 	sim.damage(mid,float(mark.power),Vector2.ZERO)
 	fx(sim,6,"spark",pos,Vector2(12,0))
 
+# Bounded host-only selection: score occupied circles and the useful corridor.
+static func occupied_site(sim,p:Dictionary,reach:float,radius:float,away:Array=[],manual:bool=false)->Variant:
+	var best_score:=-INF
+	var best:Variant=null
+	var origin:Vector2=p.p
+	var minimum:=maxf(48.,radius*1.10)
+	var preferred:=maxf(minimum,radius*1.50)
+	var sectors:Array=[[],[],[],[],[],[],[],[]]
+	var strong_available:=false
+	for id in sim.mobs:
+		var candidate:Vector2=sim.mobs[id].p
+		var delta:=candidate-origin
+		if delta.length_squared()>reach*reach:continue
+		if manual and delta.length_squared()>1. and delta.normalized().dot(ray(p))<.40:continue
+		var distinct:=true;var strong:=true
+		for previous in away:
+			var separation:=candidate.distance_to(Vector2(previous))
+			if separation<minimum:distinct=false;break
+			if separation<preferred:strong=false
+		if not distinct:continue
+		strong_available=strong_available or strong
+		var sector:=posmod(roundi(delta.angle()/TAU*8.),8)
+		sectors[sector].append({"p":candidate,"d":delta.length_squared(),"strong":strong})
+	# At most four deterministic samples per angular sector, covering near,
+	# middle and distant enemies. Scoring <=32 x MOB_LIMIT, not every pair.
+	var shortlist:Array=[]
+	for sector in sectors:
+		var choices:Array=[]
+		for entry in sector:
+			if not strong_available or bool(entry.strong):choices.append(entry)
+		choices.sort_custom(func(a,b):return float(a.d)<float(b.d))
+		var count:=mini(4,choices.size())
+		for i in count:
+			var index:=0 if count==1 else roundi(float(choices.size()-1)*i/float(count-1))
+			shortlist.append(choices[index].p)
+	for candidate in shortlist:
+		var delta:Vector2=Vector2(candidate)-origin
+		var score:=0.
+		for other in sim.mobs.values():
+			var point:Vector2=other.p
+			if point.distance_squared_to(candidate)<=radius*radius:score+=1.
+			for previous in away:
+				var prior:Vector2=previous
+				if point.distance_squared_to(candidate)>radius*radius and point.distance_squared_to(prior)>radius*radius and Geometry2D.get_closest_point_to_segment(point,prior,candidate).distance_squared_to(point)<pow(maxf(28.,radius*.32),2.):score+=.6
+		score-=delta.length()/maxf(1.,reach)*.20
+		if score>best_score:best_score=score;best=candidate
+	return best
+
+static func projected_site(sim,p:Dictionary,reach:float,radius:float,first:Vector2,fallback:Vector2)->Vector2:
+	var chosen=occupied_site(sim,p,reach,radius,[first])
+	if chosen is Vector2:return chosen
+	var direction:=dir_of(first,fallback,Vector2(p.f).orthogonal())
+	return first+direction*maxf(80.,radius*1.50)
+
 static func second_site(sim,p:Dictionary,id:int,fallback:Vector2)->Vector2:
 	var other:=partner(sim,p,id)
 	return other.p if not other.is_empty() else fallback
@@ -169,8 +223,13 @@ static func ward(sim,p:Dictionary,id:int,dt:float)->void:
 		if form(p,2) or form(p,3):h.post=second_site(sim,p,id,Vector2(p.p)-Vector2(p.f)*86.)
 		if form(p,2):h.reserve=true
 		fx(sim,0,"ward",p.p,Vector2(23,0),.7)
-	var post:=second_site(sim,p,id,Vector2(p.p)-Vector2(p.f)*86.) if form(p,2) else Vector2(p.p)
-	if charge(p,"attack_cd",dt,.16) and firing(p) and (not aimed(p) or nearest_id(sim,p.p,Upgrades.radius(p,radius))>=0 or (form(p,2) and nearest_id(sim,post,Upgrades.radius(p,radius*.78))>=0)):
+	var attack_ready:=charge(p,"attack_cd",dt,.16) and firing(p)
+	var origin:Vector2=p.p
+	var post:=origin
+	var attack_radius:=Upgrades.radius(p,radius)
+	if attack_ready and (form(p,2) or form(p,3)):
+		post=projected_site(sim,p,maxf(230.,attack_radius*2.7),attack_radius*.78,origin,second_site(sim,p,id,origin-Vector2(p.f)*86.))
+	if attack_ready and (not aimed(p) or nearest_id(sim,p.p,Upgrades.radius(p,radius))>=0 or ((form(p,2) or form(p,3)) and nearest_id(sim,post,Upgrades.radius(p,radius*.78))>=0)):
 		h.attack_cd=cooldown(p)
 		var push:=100. if variant(p)==1 else 58.
 		disk(sim,0,p.p,radius,strength(sim,p)*1.32,push+10.*rank(p,15),"burst",p)
@@ -181,9 +240,10 @@ static func ward(sim,p:Dictionary,id:int,dt:float)->void:
 				bolt(sim,0,p.p,at,21.,strength(sim,p)*1.20,"line",p)
 		if form(p,2):disk(sim,0,post,radius*.78,strength(sim,p)*.85,50.,"burst",p)
 		if form(p,3):
-			h.post=second_site(sim,p,id,Vector2(p.p)-Vector2(p.f)*86.)
-			bolt(sim,0,p.p,h.post,19.,strength(sim,p)*1.10,"line",p)
+			h.link_post=post
+			bolt(sim,0,p.p,post,maxf(29.,attack_radius*.26),strength(sim,p)*1.25,"line",p)
 		p.action_age=0.;p.cast_serial=int(p.get("cast_serial",0))+1
+	elif attack_ready:h.attack_cd=.18
 	if form(p,2) and h.get("reserve",false):h.post=second_site(sim,p,id,h.post)
 	if charge(p,"ward_view",dt,.1):
 		h.ward_view=.55
@@ -195,8 +255,10 @@ static func ward_pop(sim,p:Dictionary,pos:Vector2,second:bool)->void:
 	h["reserve" if second else "ward"]=false
 	disk(sim,0,pos,Kits.radius(0,variant(p))+6.*rank(p,14),strength(sim,p)*1.13,75.+10.*rank(p,15),"burst",p)
 	sim.class_ward_pop(p,pos)
-	if form(p,3) and h.has("post"):
-		bolt(sim,0,p.p,h.post,18.,strength(sim,p)*.8,"line",p)
+	if form(p,3):
+		var rad:=Upgrades.radius(p,Kits.radius(0,variant(p)))
+		var endpoint:=projected_site(sim,p,maxf(230.,rad*2.7),rad*.78,pos,Vector2(pos)+Vector2(p.f)*100.)
+		bolt(sim,0,pos,endpoint,maxf(29.,rad*.26),strength(sim,p)*1.05,"line",p)
 	p.action_age=0.;p.cast_serial=int(p.get("cast_serial",0))+1
 
 static func absorb(sim,p:Dictionary,id:int)->bool:
@@ -236,43 +298,42 @@ static func frost_chain(sim,p:Dictionary,start:Vector2,first:int,scale:float)->v
 	var last:=start
 	var mid:=first
 	var v:=strength(sim,p)*scale
-	for i in range([3,2,4][variant(p)]):
+	for i in range(Upgrades.rinn_hops(variant(p),p.ranks)):
 		if mid<0 or not sim.mobs.has(mid):break
 		var pos:Vector2=sim.mobs[mid].p
 		fx(sim,1,"frost",last,pos)
 		seen.append(mid)
 		hit(sim,p,mid,v*(.76 if i>0 else 1.15),Vector2.ZERO)
 		last=pos
-		mid=nearest_id(sim,last,Kits.radius(1,variant(p))+9.*rank(p,15),seen)
+		mid=nearest_id(sim,last,Upgrades.rinn_jump_reach(variant(p),p.ranks),seen)
 	if form(p,2):
 		var origin:=last
 		for i in range(2):
-			var other:=nearest_id(sim,origin,115.+9.*rank(p,15),seen)
+			var other:=nearest_id(sim,origin,Upgrades.rinn_jump_reach(variant(p),p.ranks),seen)
 			if other<0:break
 			var pos:Vector2=sim.mobs[other].p
 			fx(sim,1,"frost",origin,pos)
 			seen.append(other)
 			hit(sim,p,other,v*.60,Vector2.ZERO)
-			last=pos
+			last=pos;origin=pos
 	if form(p,3):bolt(sim,1,last,p.p,12.,v*.85,"return",p)
 
 static func gravity(sim,p:Dictionary,id:int,dt:float)->void:
 	var h:Dictionary=p.hero
 	var radius:=Kits.radius(2,variant(p))+5.*rank(p,14)
 	if charge(p,"cd",dt,.25) and firing(p) and float(h.get("left",0.))<=0.:
-		var mid:=target(sim,p,Kits.reach(2,variant(p)))
-		if mid<0 and aimed(p):h.cd=.18
+		var reach:=Kits.reach(2,variant(p))
+		var actual_radius:=Upgrades.radius(p,radius)
+		var site=occupied_site(sim,p,reach,actual_radius,[],not aimed(p))
+		if site==null and aimed(p):h.cd=.18
 		else:
 			h.duration=Kits.duration(2,variant(p))+.10*rank(p,15)
 			h.cd=maxf(cooldown(p),float(h.duration)+.20)
-			var center:Vector2=sim.mobs[mid].p if mid>=0 else Vector2(p.p)+ray(p)*Kits.reach(2,variant(p))*.62
+			var center:Vector2=site if site is Vector2 else Vector2(p.p)+ray(p)*reach*.62
 			h.wells=[center]
 			if form(p,3):
-				var peer:=partner(sim,p,id)
-				var off:=dir_of(p.p,center).orthogonal()*115.
-				var b:Vector2=Vector2(peer.p) if not peer.is_empty() else center+off
-				if b.distance_to(center)<65. or b.distance_to(center)>420.:b=center+off
-				h.wells.append(b)
+				var off:=dir_of(p.p,center).orthogonal()*actual_radius*1.5
+				h.wells.append(projected_site(sim,p,maxf(reach,actual_radius*2.),actual_radius,center,center+off))
 			h.left=h.duration
 			h.tick=.0;h.phase=.0
 			p.action_age=0.;p.cast_serial=int(p.get("cast_serial",0))+1
@@ -296,11 +357,13 @@ static func gravity(sim,p:Dictionary,id:int,dt:float)->void:
 				disk(sim,2,satellite,25.,strength(sim,p)*.42,5.,"sat",p)
 		if form(p,3) and h.wells.size()==2:
 			var a:Vector2=h.wells[0];var b:Vector2=h.wells[1]
+			var width:=maxf(29.,Upgrades.radius(p,radius)*.32)
+			fx(sim,2,"line",a,b,.25)
 			for mid in sim.mobs.keys():
 				if not sim.mobs.has(mid):continue
 				var pos:Vector2=sim.mobs[mid].p
-				if Geometry2D.get_closest_point_to_segment(pos,a,b).distance_squared_to(pos)<17.*17.:
-					hit(sim,p,mid,strength(sim,p)*.19,Vector2.ZERO)
+				if Geometry2D.get_closest_point_to_segment(pos,a,b).distance_squared_to(pos)<width*width:
+					hit(sim,p,mid,strength(sim,p)*.32,Vector2.ZERO)
 	if h.left<=0.:
 		for c in h.wells:
 			if form(p,2):disk(sim,2,c,radius+12.,strength(sim,p)*1.55,120.,"burst",p)
@@ -417,17 +480,17 @@ static func lure(sim,m:Dictionary,normal_dest:Vector2)->Vector2:
 static func theatre(sim,p:Dictionary,id:int,dt:float)->void:
 	var h:Dictionary=p.hero
 	if charge(p,"cd",dt,.25) and firing(p) and float(h.get("stage",0.))<=0.:
-		if aimed(p) and nearest_id(sim,p.p,Kits.reach(5,variant(p)))<0:return
-		h.cd=cooldown(p)
+		var reach:=Kits.reach(5,variant(p))
+		var radius:=Upgrades.radius(p,Kits.radius(5,variant(p)))
 		var pos:Vector2=p.p
-		var threat:=target(sim,p,Kits.reach(5,variant(p)))
-		var d:=dir_of(pos,sim.mobs[threat].p) if aimed(p) and threat>=0 else ray(p)
-		var a:=pos+d*(clampf(pos.distance_to(sim.mobs[threat].p),45.,125.) if threat>=0 else 105.)
+		var site=occupied_site(sim,p,reach,radius,[],not aimed(p))
+		if site==null and aimed(p):h.cd=.18;return
+		h.cd=cooldown(p)
+		var a:Vector2=site if site is Vector2 else pos+ray(p)*maxf(100.,reach*.65)
 		h.copies=[a]
 		if form(p,3):
-			var b:=second_site(sim,p,id,pos-d*65.)
-			if b.distance_to(a)<40.:b=pos-d*74.
-			h.copies.append(b)
+			var direction:=dir_of(pos,a,ray(p))
+			h.copies.append(projected_site(sim,p,reach,radius,a,a+direction.orthogonal()*radius*1.4))
 		h.stage=Kits.duration(5,variant(p))
 		h.ghost=0.
 		p.action_age=0.;p.cast_serial=int(p.get("cast_serial",0))+1
@@ -451,7 +514,7 @@ static func theatre(sim,p:Dictionary,id:int,dt:float)->void:
 				if mid>=0:
 					var d:=dir_of(source,sim.mobs[mid].p)
 					bolt(sim,5,source,source+d*229.,16.,strength(sim,p)*1.15,"fox",p)
-		if form(p,3) and h.copies.size()>=2:bolt(sim,5,h.copies[0],h.copies[1],19.,strength(sim,p)*1.40,"trapline",p)
+		if form(p,3) and h.copies.size()>=2:bolt(sim,5,h.copies[0],h.copies[1],maxf(30.,Upgrades.radius(p,Kits.radius(5,variant(p)))*.32),strength(sim,p)*1.60,"trapline",p)
 
 static func radio(sim,p:Dictionary,id:int,dt:float)->void:
 	var h:Dictionary=p.hero

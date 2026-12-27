@@ -1,6 +1,8 @@
 extends Node
 
 const Sim=preload("res://src/simulation.gd")
+const Motion=preload("res://src/motion_model.gd")
+const Upgrades=preload("res://src/upgrades.gd")
 const UI=preload("res://src/interface.gd")
 const Gate=preload("res://net/pause_gate.gd")
 const Wire=preload("res://src/wire.gd")
@@ -9,7 +11,7 @@ const Discovery=preload("res://net/lan_discovery.gd")
 const ReleaseUpdates = preload("res://src/release_updates.gd")
 var release_updates: Node
 const PORT:=27841
-const VER:=10
+const VER:=11
 const Lobby=preload("res://src/coop_lobby.gd")
 # Revised progression is still save schema v2, but R6 owns its own checkpoint.
 const LEGACY_R5_SAVE:="user://midnight-heroes.watch"
@@ -42,6 +44,14 @@ var connect_clock:=0.0
 var resume_requested:=false
 var used_save:=false
 var last_input:={}
+var last_input_ms:Dictionary={}
+var prediction_pending:Array=[]
+var prediction_state:Dictionary={}
+var prediction_error:=Vector2.ZERO
+var prediction_blink:=-1
+var prediction_ack:=-1
+var nudge_local_ms:=-10000
+var nudge_peer_ms:Dictionary={}
 var preserve_orientation:=Vector2.RIGHT
 var last_packet_ms:=0
 var qa_dir:=""
@@ -259,7 +269,7 @@ func _connected()->void:
 	myid=multiplayer.get_unique_id()
 	hello.rpc_id(1,VER,local_role,ui.armory)
 func _peer_left(id:int)->void:
-	last_input.erase(id)
+	last_input.erase(id);last_input_ms.erase(id);nudge_peer_ms.erase(id)
 	if mode!="host" or sim==null or state=="defeated":return
 	if state=="lobby":
 		lobby_state.entries.erase(id)
@@ -282,7 +292,7 @@ func leave(msg:String,save:bool)->void:
 	var peer=multiplayer.multiplayer_peer
 	if peer and not peer is OfflineMultiplayerPeer:peer.close()
 	multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
-	last_input.clear()
+	last_input.clear();last_input_ms.clear();nudge_peer_ms.clear();_clear_prediction()
 	_show_menu(msg)
 
 @rpc("any_peer","call_remote","reliable",0)
@@ -311,11 +321,16 @@ func _publish_lobby()->void:
 
 @rpc("authority","call_remote","reliable",0)
 func lobby_update(entries:Dictionary,note:String)->void:
+	# The reserved reliable control message preserves the historic RPC
+	# signature set, allowing an older VER peer to receive a clear rejection.
+	if note=="__NW_WAITING_NUDGE" and entries.is_empty():
+		_receive_waiting_nudge(multiplayer.get_remote_sender_id());return
 	if mode!="client" or state not in ["connecting","lobby"]:return
 	state="lobby";lobby_view=entries;ui.selection_lobby(entries,myid,note)
 
 @rpc("any_peer","call_remote","reliable",0)
 func lobby_pick(role:int,arm:int)->void:
+	if role==-100 and arm==0:_receive_waiting_nudge(multiplayer.get_remote_sender_id());return
 	_lobby_select(multiplayer.get_remote_sender_id(),role,arm)
 
 func _lobby_select(id:int,role:int,arm:int)->void:
@@ -364,6 +379,7 @@ func begin_remote(first:Dictionary)->void:
 		present(0.)
 func engage(first:Dictionary)->void:
 	state="run";current=first;view_serial=0;ctr=0;save_clock=0.;last_packet_ms=Time.get_ticks_msec();last_selection_key=_selection_key()
+	_clear_prediction()
 	ui.enter();art.show();ui.render(current,myid,auto_aim,mode_text())
 	sfx.fresh(current)
 	art.set_frame(current,myid)
@@ -376,6 +392,11 @@ func _pause_changed()->void:
 	if state!="run":return
 	var status:Dictionary=gate.get_status()
 	ui.pause_view(status)
+	if gate.blocks_simulation():
+		_clear_prediction()
+		if mode=="host" and sim!=null:
+			for id in sim.players:
+				sim.set_input(int(id),Vector2.ZERO,Vector2(sim.players[id].f),false,false)
 	sfx.pause_gate(status)
 	if art.has_method("set_frozen"):art.set_frozen(gate.blocks_simulation())
 	_update_mouse_mode()
@@ -384,8 +405,8 @@ func _pause_changed()->void:
 func input_packet(seq:int,move:Vector2,aim:Vector2,is_auto:bool,fire:bool)->void:
 	if mode!="host" or state!="run":return
 	var id=multiplayer.get_remote_sender_id()
-	if not sim.players.has(id) or seq<=int(last_input.get(id,-1)):return
-	last_input[id]=seq
+	if not sim.players.has(id) or seq<=int(last_input.get(id,-1)) or not move.is_finite() or not aim.is_finite():return
+	last_input[id]=seq;last_input_ms[id]=Time.get_ticks_msec()
 	sim.set_input(id,move,aim,is_auto,fire)
 
 @rpc("authority","call_remote","unreliable_ordered",2)
@@ -395,13 +416,55 @@ func snapshot(buf:PackedByteArray)->void:
 	if frame.is_empty():return
 	if int(frame.get("view_serial",0))<int(current.get("view_serial",0)) or frame.get("tick",-1)<current.get("tick",-1):return
 	current=frame;last_packet_ms=Time.get_ticks_msec()
+	_reconcile_prediction()
 	present(.05)
 @rpc("authority","call_remote","reliable",0)
 func selection_snapshot(buf:PackedByteArray)->void:
 	if mode!="client" or state!="run":return
 	var frame:Dictionary=Wire.unpack(buf)
 	if frame.is_empty() or int(frame.get("view_serial",0))<int(current.get("view_serial",0)) or int(frame.get("tick",-1))<int(current.get("tick",-1)):return
-	current=frame;last_packet_ms=Time.get_ticks_msec();present(0.)
+	current=frame;last_packet_ms=Time.get_ticks_msec();_reconcile_prediction();present(0.)
+
+# Only presentation is predicted; all combat, damage, loot and readiness stay
+# on the authority. Replaying a bounded queue over the last acknowledged
+# input makes the local character respond before a 180 ms round trip.
+func _clear_prediction()->void:
+	prediction_pending.clear();prediction_state.clear();prediction_error=Vector2.ZERO
+	prediction_blink=-1;prediction_ack=-1
+	if is_instance_valid(art):art.clear_prediction()
+
+func _reconcile_prediction()->void:
+	if mode!="client" or not current.get("players",{}).has(myid):return
+	var authority:Dictionary=current.players[myid]
+	if float(authority.down)>0. or bool(current.get("selection_pending",false)) or gate.blocks_simulation():
+		_clear_prediction();return
+	var ack:=int(current.get("input_ack",{}).get(myid,-1))
+	if ack<prediction_ack:return
+	prediction_ack=ack
+	var blink:=int(authority.get("blink_id",0))
+	if prediction_blink!=blink or prediction_state.is_empty():
+		prediction_pending.clear();prediction_state=authority.duplicate(false)
+		prediction_error=Vector2.ZERO;prediction_blink=blink
+	else:
+		while not prediction_pending.is_empty() and int(prediction_pending[0].seq)<=ack:prediction_pending.pop_front()
+		var displayed:=Vector2(prediction_state.p)+prediction_error
+		prediction_state=Motion.replay(authority,prediction_pending,ack,Upgrades.hero_speed(int(authority.role),authority.ranks))
+		prediction_error=displayed-Vector2(prediction_state.p)
+		if prediction_error.length()>120.:prediction_error=Vector2.ZERO
+	art.present_prediction(Vector2(prediction_state.p)+prediction_error,Vector2(prediction_state.get("move_dir",Vector2.RIGHT)),bool(prediction_state.get("moving",false)))
+
+func _predict_local(move:Vector2,dt:float)->void:
+	if not current.get("players",{}).has(myid):return
+	var own:Dictionary=current.players[myid]
+	if float(own.down)>0. or Time.get_ticks_msec()-last_packet_ms>750:
+		_clear_prediction();return
+	if prediction_state.is_empty():_reconcile_prediction()
+	if prediction_state.is_empty():return
+	prediction_pending.append({"seq":ctr,"move":move,"dt":dt})
+	if prediction_pending.size()>36:prediction_pending.pop_front()
+	prediction_state=Motion.advance(prediction_state,move,Upgrades.hero_speed(int(own.role),own.ranks),dt)
+	prediction_error=prediction_error.move_toward(Vector2.ZERO,maxf(55.,prediction_error.length()*10.)*dt)
+	art.present_prediction(Vector2(prediction_state.p)+prediction_error,Vector2(prediction_state.move_dir),bool(prediction_state.moving))
 
 func present(_dt:float)->void:
 	art.set_frame(current,myid)
@@ -453,6 +516,7 @@ func _process(dt:float)->void:
 func _publish_frame(send_to_peers:bool=true,dt:float=0.,reliable:bool=false)->void:
 	if sim==null:return
 	current=sim.frame();view_serial+=1;current["view_serial"]=view_serial
+	current["input_ack"]=last_input.duplicate()
 	if mode!="client":gate.set_upgrade(sim.selection_pending())
 	# Terminal state is reliable, independent of the last lossy snapshot.
 	if bool(current.get("defeated",false)) and mode=="host":
@@ -479,9 +543,15 @@ func _physics_process(dt:float)->void:
 		if pos.length_squared()>.01:preserve_orientation=pos.normalized()
 	var fire:bool=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not pointer_blocked
 	if mode=="client":
+		_predict_local(move,dt)
 		if ctr%2==0:input_packet.rpc_id(1,ctr,move,preserve_orientation,auto_aim,fire)
 	else:
 		sim.set_input(1,move,preserve_orientation,auto_aim,fire)
+		if mode=="host":
+			var now:=Time.get_ticks_msec()
+			for id in sim.players:
+				if int(id)!=1 and now-int(last_input_ms.get(id,-10000))>500:
+					sim.set_input(int(id),Vector2.ZERO,Vector2(sim.players[id].f),bool(sim.keys[id].auto),false)
 		# Freeze at the first authority tick that earns an offer; publish a
 		# reliable frame so choices can never be lost while simulation is paused.
 		if sim.selection_pending():
@@ -499,7 +569,49 @@ func _physics_process(dt:float)->void:
 		save_clock+=dt
 		if save_clock>=35.:save_clock=0.;save_game()
 
+func _waiting_for_peer(id:int)->bool:
+	if mode not in ["host","client"]:return false
+	if state=="lobby":
+		if lobby_view.size()<2 or not lobby_view.has(id) or not bool(lobby_view[id].ready):return false
+		for other in lobby_view:
+			if int(other)!=id and not bool(lobby_view[other].ready):return true
+		return false
+	if state!="run" or current.get("players",{}).size()<2 or not current.players.has(id):return false
+	var status:Dictionary=gate.get_status()
+	if status.phase not in ["paused","inventory","upgrade"]:return false
+	for row in status.blockers:
+		if int(row.peer)==id:return false
+	var p:Dictionary=current.players[id]
+	if status.phase=="upgrade" and not bool(p.autoup) and (int(p.pending)>0 or not p.evolve.is_empty()):return false
+	return true
+
+func _send_waiting_nudge()->void:
+	if not _waiting_for_peer(myid):return
+	var now:=Time.get_ticks_msec()
+	if now-nudge_local_ms<850:return
+	nudge_local_ms=now
+	if mode=="client":lobby_pick.rpc_id(1,-100,0)
+	elif mode=="host":
+		for id in multiplayer.get_peers():lobby_update.rpc_id(id,{},"__NW_WAITING_NUDGE")
+
+func _receive_waiting_nudge(sender:int)->void:
+	var now:=Time.get_ticks_msec()
+	if now-int(nudge_peer_ms.get(sender,-10000))<850:return
+	if mode=="host" and sender in multiplayer.get_peers() and _waiting_for_peer(sender):
+		nudge_peer_ms[sender]=now;sfx.nudge()
+	elif mode=="client" and sender==1 and state in ["lobby","run"]:
+		nudge_peer_ms[sender]=now;sfx.nudge()
+
 func _input(ev:InputEvent)->void:
+	# Pause shades deliberately consume GUI events; inspect the hovered
+	# control here so empty-area clicks still work without stealing buttons.
+	if ev is InputEventMouseButton and ev.button_index==MOUSE_BUTTON_LEFT and ev.pressed:
+		var control:Node=get_viewport().gui_get_hovered_control()
+		while control!=null:
+			if control is BaseButton or control is LineEdit or control is ScrollContainer:return
+			control=control.get_parent()
+		_send_waiting_nudge()
+		return
 	if not ev is InputEventKey:return
 	var key:int=ev.physical_keycode if ev.physical_keycode!=0 else ev.keycode
 	if key==KEY_ALT:

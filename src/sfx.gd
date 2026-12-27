@@ -267,6 +267,8 @@ func ui_select()->void:_emit_cue("ui")
 func ui_hover()->void:_emit_cue("ui_hover")
 func ui_open()->void:_emit_cue("ui_open")
 func ui_close()->void:_emit_cue("ui_close")
+# A quiet wall-clock UI cue remains audible on the paused/minimized peer.
+func nudge()->void:_emit_cue("ui_hover","partner_nudge",Vector2.ZERO,-7.)
 
 func countdown(status:Dictionary)->void:
 	var phase:=str(status.get("phase","live"))

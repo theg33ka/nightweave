@@ -9,6 +9,7 @@ const Kits=preload("res://src/loadouts.gd")
 const KitCombat=preload("res://src/kit_combat.gd")
 const Upgrades=preload("res://src/upgrades.gd")
 const Traits=preload("res://src/class_traits.gd")
+const Motion=preload("res://src/motion_model.gd")
 const MILESTONES=[5]
 const CARDS=Upgrades.COMMON
 # Simulation kinds 0..5 retain their existing meaning. 6 = grave
@@ -40,6 +41,8 @@ var gems := {}
 var sparks:Array = []
 var hazards:Array = []
 var hero_fx:Array=[]
+var damage_events:Array=[]
+var damage_serial:=0
 var cells:Dictionary={}
 var first_wave:=true
 var harvest_cd:=13.0
@@ -71,7 +74,7 @@ func guid() -> int:
 	return next_id
 
 func threshold() -> float:
-	return 5.5 + lv*2.5 + sqrt(float(lv))*1.6 + 4.7*maxi(0,lv-10) + .68*pow(float(maxi(0,lv-10)),2.)
+	return 5.5 + lv*2.5 + sqrt(float(lv))*1.6 + 4.7*maxi(0,lv-10) + .68*pow(float(maxi(0,lv-10)),1.78)
 
 func season() -> int:
 	return int(t/25.0) % 4
@@ -489,10 +492,16 @@ func loot(pos:Vector2,value:int) -> void:
 	else:
 		gems[guid()]={"p":pos,"v":value}
 
-func damage(mid:int,amount:float,push:Vector2) -> void:
+func damage(mid:int,amount:float,push:Vector2,critical:bool=false) -> void:
 	if not mobs.has(mid):return
 	var m=mobs[mid]
 	m.hp-=amount
+	if amount>0.:
+		damage_serial+=1
+		# Bound traffic under dense late-game area damage; a retained event
+		# lives through ordinary snapshot loss, and deaths retain their position.
+		damage_events.append({"id":damage_serial,"p":Vector2(m.p),"amount":amount,"crit":critical,"born":t})
+		if damage_events.size()>96:damage_events.pop_front()
 	# The heavy guardian yields a little less to knockback. No hidden armor
 	# or immunity; every damage event still subtracts its full amount.
 	m.vel=(Vector2(m.vel)+push*(.48 if int(m.k)==GRAVE_GUARDIAN else 1.)).limit_length(105)
@@ -523,12 +532,12 @@ func area(pos:Vector2,radius:float,amt:float,role:int=-1) -> void:
 func class_ward_pop(p:Dictionary,at:Vector2)->void:Traits.ward_pop(self,p,at)
 func class_lure(p:Dictionary)->Variant:return Traits.lure_pos(p)
 
-func primary_hit(id:int,mid:int,power:float,push:Vector2)->void:
+func primary_hit(id:int,mid:int,power:float,push:Vector2,critical:bool=false)->void:
 	if not mobs.has(mid) or not players.has(id):return
 	var m:Dictionary=mobs[mid]
 	var at:Vector2=m.p
 	var p:Dictionary=players[id]
-	damage(mid,power,push)
+	damage(mid,power,push,critical)
 	Powers.on_hit(self,p,{},m,mid)
 	Traits.hit(self,p,at)
 	if not mobs.has(mid):shot_kill_perks(p,at,power)
@@ -632,9 +641,8 @@ func update_player(id:int,dt:float) -> void:
 	var p=players[id]
 	var input=keys[id]
 	p.action_age=minf(999.,p.action_age+dt);p.hit_age=minf(999.,p.hit_age+dt);p.form_age=minf(999.,p.form_age+dt)
-	p.moving=p.down<=0 and Vector2(input.m).length_squared()>.01
-	if p.moving:p.move_dir=Vector2(input.m).normalized()
 	if p.down>0:
+		p.moving=false;p.travel_v=Vector2.ZERO
 		var buddy=live_near(p.p)
 		if not buddy.is_empty() and Vector2(buddy.p).distance_squared_to(p.p)<=RESCUE_RADIUS*RESCUE_RADIUS:
 			if float(buddy.hit_age)>.70:p.down=maxf(0.,p.down-dt)
@@ -651,9 +659,10 @@ func update_player(id:int,dt:float) -> void:
 	if p.clip<=0 and p.reloading<=0:p.clip=Kits.clip(int(p.role),int(p.weapon))
 	var rank=p.ranks
 	p.hp=minf(p.maxhp,p.hp+Upgrades.regen(rank)*dt)
-	var movement:=Vector2(input.m)*Upgrades.hero_speed(int(p.role),rank)*dt
-	p.travel_v=movement/maxf(dt,.0001)
-	p.p+=movement
+	var old:Vector2=p.p
+	var movement_state:=Motion.advance(p,Vector2(input.m),Upgrades.hero_speed(int(p.role),rank),dt)
+	p.p=movement_state.p;p.travel_v=movement_state.travel_v;p.moving=movement_state.moving;p.move_dir=movement_state.move_dir
+	var movement:=Vector2(p.p)-old
 	Traits.tick(self,p,id,dt,movement)
 	run_perks(p,dt,movement.length())
 	p.batcd-=dt;p.lancecd-=dt;p.orbcd-=dt;p.pulsecd-=dt
@@ -662,14 +671,15 @@ func update_player(id:int,dt:float) -> void:
 	var near:Dictionary=nearest(p.p) if input.auto else {}
 	if not near.is_empty():aim=(Vector2(near.p)-Vector2(p.p)).normalized()
 	if aim.length_squared()<.01:aim=p.f
-	p.f=aim
+	p.f=Motion.direction(Vector2(p.f),aim,dt)
+	if not bool(input.auto):aim=p.f
 	var cast_before:=int(p.get("cast_serial",0))
 	Powers.advance(self,p,id,dt,aim,input)
 	p.reloading=Powers.remaining(p);p.clip=0 if p.reloading>0.01 else 1
 	var power:=Upgrades.primary_power(lv,rank)
 	var pace:=Upgrades.cadence(rank)
 	if int(p.get("cast_serial",0))!=cast_before:
-		p.cast_dir=Vector2(p.f)
+		p.cast_dir=aim
 		p.fired+=1;sound_cues[0]+=1
 		if int(p.role)==7 and rank[9]>0 and int(p.fired)%4==0:
 			var sid:=shot(p.p,aim,3,power*(1.35+.095*rank[9]),id,int(p.role))
@@ -789,8 +799,9 @@ func step(dt:float) -> void:
 			var rr:float=float(MOB_SHOT_RADIUS[int(m.k)])+3.
 			var dist:=Vector2(m.p).distance_squared_to(Geometry2D.get_closest_point_to_segment(m.p,last,s.p))
 			if dist>rr*rr:continue
-			damage(mid,s.power,Vector2(s.v).normalized()*48.)
 			var shooter=players.get(s.owner,{})
+			var critical:bool=not shooter.is_empty() and int(shooter.ranks[19])>0 and rng.randf()<minf(.35,.07*int(shooter.ranks[19]))
+			damage(mid,float(s.power)*(1.7 if critical else 1.),Vector2(s.v).normalized()*48.,critical)
 			if not shooter.is_empty():
 				Powers.on_hit(self,shooter,s,m,mid)
 				Traits.hit(self,shooter,Vector2(m.p))
@@ -838,6 +849,7 @@ func step(dt:float) -> void:
 			# Endless sessions stay inexpensive; far-away shards drift into the party's shared bank.
 			gain(g.v)
 			gems.erase(gid)
+	while not damage_events.is_empty() and t-float(damage_events[0].born)>1.15:damage_events.pop_front()
 	for n in range(hero_fx.size()-1,-1,-1):
 		hero_fx[n].life-=dt
 		if hero_fx[n].life<=0.:hero_fx.remove_at(n)
@@ -962,8 +974,8 @@ func frame() -> Dictionary:
 	var visible:Dictionary={}
 	for id in players:
 		var p=players[id]
-		visible[id]={"p":p.p,"f":p.f,"cast_dir":p.get("cast_dir",p.f),"role":p.role,"hp":p.hp,"maxhp":p.maxhp,"inv":p.inv,"down":p.down,"ranks":p.ranks.duplicate(),"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"pending":p.pending,"migration_credits":p.migration_credits,"autoup":p.autoup,"weapon":p.weapon,"fired":int(p.fired),"cast_serial":int(p.get("cast_serial",0)),"clip":p.clip,"reloading":p.reloading,"form":p.form,"form_mask":p.form_mask,"form_recent":p.form_recent,"evolve":p.evolve.duplicate(),"form_age":p.form_age,"moving":p.moving,"blink_id":p.blink_id,"move_dir":p.move_dir,"action_age":p.action_age,"hit_age":p.hit_age,"hero_fx":p.hero.get("view",[]),"attached_fx":_attached_fx(p,int(id)),"abilities":ability_timers(p)}
-	return {"defeated":defeated,"upgrade_waiting":selection_pending(),"selection_pending":selection_pending(),"hero_fx":hero_fx.duplicate(true),"hazards":hs,"lobbers":lobbers,"elite_kills":elite_kills,"t":t,"tick":net_tick,"players":visible,"mobs":ms,"shots":ss,"gems":gs,"fx":fs,"lv":lv,"xp":xp,"threshold":threshold(),"kills":kills,"season":season(),"cues":sound_cues.duplicate()}
+		visible[id]={"p":p.p,"f":p.f,"cast_dir":p.get("cast_dir",p.f),"role":p.role,"hp":p.hp,"maxhp":p.maxhp,"inv":p.inv,"down":p.down,"ranks":p.ranks.duplicate(),"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"pending":p.pending,"migration_credits":p.migration_credits,"autoup":p.autoup,"weapon":p.weapon,"fired":int(p.fired),"cast_serial":int(p.get("cast_serial",0)),"clip":p.clip,"reloading":p.reloading,"form":p.form,"form_mask":p.form_mask,"form_recent":p.form_recent,"evolve":p.evolve.duplicate(),"form_age":p.form_age,"moving":p.moving,"blink_id":p.blink_id,"move_dir":p.move_dir,"travel_v":p.get("travel_v",Vector2.ZERO),"action_age":p.action_age,"hit_age":p.hit_age,"hero_fx":p.hero.get("view",[]),"attached_fx":_attached_fx(p,int(id)),"abilities":ability_timers(p)}
+	return {"defeated":defeated,"upgrade_waiting":selection_pending(),"selection_pending":selection_pending(),"hero_fx":hero_fx.duplicate(true),"damage_events":damage_events.duplicate(true),"hazards":hs,"lobbers":lobbers,"elite_kills":elite_kills,"t":t,"tick":net_tick,"players":visible,"mobs":ms,"shots":ss,"gems":gs,"fx":fs,"lv":lv,"xp":xp,"threshold":threshold(),"kills":kills,"season":season(),"cues":sound_cues.duplicate()}
 
 func export_one(p:Dictionary)->Dictionary:
 	return {"ranks":p.ranks.duplicate(),"hp":p.hp,"maxhp":p.maxhp,"down":p.down,"role":p.role,"autoup":p.autoup,"pending":p.pending,"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"upgrade_version":3,"migration_credits":p.migration_credits,"retired_ranks":p.retired_ranks.duplicate(true),"kit_version":1,"pos":p.p,"weapon":p.weapon,"form":p.form,"form_mask":p.form_mask}

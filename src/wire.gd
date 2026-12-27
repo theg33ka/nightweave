@@ -56,6 +56,22 @@ static func pack(f:Dictionary,id:int)->PackedByteArray:
 		q+=12
 	hero_bytes.resize(q)
 	payload["hero_fx"]=hero_bytes
+	var event_bytes:=PackedByteArray()
+	var events:Array=f.get("damage_events",[])
+	event_bytes.resize(events.size()*14)
+	var cursor:=0
+	for e in events:
+		var at:=Vector2(e.p)-centre
+		if absf(at.x)>950. or absf(at.y)>680.:continue
+		event_bytes.encode_u32(cursor,int(e.id))
+		event_bytes.encode_s16(cursor+4,roundi(at.x*8.))
+		event_bytes.encode_s16(cursor+6,roundi(at.y*8.))
+		event_bytes.encode_float(cursor+8,float(e.amount))
+		event_bytes[cursor+12]=1 if e.crit else 0
+		event_bytes[cursor+13]=clampi(roundi((float(f.t)-float(e.born))*100.),0,255)
+		cursor+=14
+	event_bytes.resize(cursor)
+	payload["damage_events"]=event_bytes
 	var raw:=var_to_bytes(payload)
 	var z:=raw.compress(FileAccess.COMPRESSION_FASTLZ)
 	var ret:=PackedByteArray();ret.resize(4);ret.encode_u32(0,raw.size());ret.append_array(z)
@@ -97,5 +113,13 @@ static func unpack(buf:PackedByteArray)->Dictionary:
 		var b:=Vector2(eb.decode_s16(q+6),eb.decode_s16(q+8))*.0625+(centre if k<7 else Vector2.ZERO)
 		effects.append({"k":eb[q],"kind":HERO_FX[k],"a":a,"b":b,"life":float(eb[q+10])*.01,"max":float(eb[q+11])*.01})
 	f["hero_fx"]=effects
+	var event_bytes=f.get("damage_events",PackedByteArray())
+	if not event_bytes is PackedByteArray or event_bytes.size()%14!=0 or event_bytes.size()>96*14:return {}
+	var events:Array=[]
+	for i in range(0,event_bytes.size(),14):
+		var amount:float=event_bytes.decode_float(i+8)
+		if not is_finite(amount) or amount<=0.:continue
+		events.append({"id":event_bytes.decode_u32(i),"p":centre+Vector2(event_bytes.decode_s16(i+4),event_bytes.decode_s16(i+6))*.125,"amount":amount,"crit":event_bytes[i+12]!=0,"born":float(f.t)-event_bytes[i+13]*.01})
+	f["damage_events"]=events
 	f.erase("o")
 	return f

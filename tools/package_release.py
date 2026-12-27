@@ -49,9 +49,10 @@ def build(editor, output, tag, wix=None):
     payload.mkdir()
     prefix = [editor, "--headless", "--path", ROOT]
     run(prefix + ["--import"], 600)
-    for script in ("release_updates_qa.gd", "encounter_rules_qa.gd", "artillery_balance_qa.gd", "r7_class_qa.gd", "r7_gameplay_qa.gd", "r8_identity_qa.gd", "r9_qa.gd", "r9_description_qa.gd", "r10_qa.gd", "r11_motion_qa.gd", "sfx_r5_qa.gd"):
+    for script in ("release_updates_qa.gd", "encounter_rules_qa.gd", "artillery_balance_qa.gd", "r7_class_qa.gd", "r7_gameplay_qa.gd", "r8_identity_qa.gd", "r9_qa.gd", "r9_description_qa.gd", "r10_qa.gd", "r11_motion_qa.gd", "r12_gameplay_qa.gd", "sfx_r5_qa.gd"):
         run(prefix + ["--script", f"res://tests/{script}"])
     run(prefix + ["--script", "res://tests/art_upgrade_integration_qa.gd", "--", "--assets"])
+    run([sys.executable, ROOT / "tests/run_latency_pair.py", "--godot", editor, "--output", output / "latency-qa", "--delay-ms", "90"], 90)
     exe = payload / GAME_EXE
     run(prefix + ["--export-release", "Windows Desktop", exe], 600)
     if exe.stat().st_size < 1_000_000 or exe.read_bytes()[:2] != b"MZ":
@@ -99,8 +100,10 @@ def build(editor, output, tag, wix=None):
     if wix:
         installer = output / f"Nightweave-{tag}-Setup.msi"
         run([wix, "build", ROOT/"tools/installer/Nightweave.wxs", "-arch", "x64",
-             "-ext", "WixToolset.UI.wixext", "-d", "Version="+tag[1:], "-d", f"Payload={portable}", "-d", f"Root={ROOT}", "-o", installer], 300)
+             "-ext", "WixToolset.UI.wixext", "-loc", ROOT/"tools/installer/Nightweave.en-us.wxl", "-d", "Version="+tag[1:], "-d", f"Payload={portable}", "-d", f"Root={ROOT}", "-o", installer], 300)
         if installer.read_bytes()[:8] != bytes.fromhex("d0cf11e0a1b11ae1"): raise RuntimeError("Not a Windows Installer database")
+        if os.name == "nt":
+            run([sys.executable, ROOT / "tools/installer/verify_layout.py", installer], 180)
         installer.with_suffix(".msi.sha256").write_text(f"{hashlib.sha256(installer.read_bytes()).hexdigest()}  {installer.name}\n", encoding="ascii")
     assets = [(portable / GAME_EXE, GAME_EXE), (bootstrap, bootstrap.name),
               (versioned_pack, versioned_pack.name), (ROOT / "README.md", "README_RU.txt"),
