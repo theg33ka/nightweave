@@ -49,7 +49,7 @@ def build(editor, output, tag, wix=None):
     payload.mkdir()
     prefix = [editor, "--headless", "--path", ROOT]
     run(prefix + ["--import"], 600)
-    for script in ("release_updates_qa.gd", "encounter_rules_qa.gd", "artillery_balance_qa.gd", "r7_class_qa.gd", "r7_gameplay_qa.gd", "r8_identity_qa.gd", "r9_qa.gd", "r9_description_qa.gd", "r10_qa.gd", "r11_motion_qa.gd", "r12_gameplay_qa.gd", "sfx_r5_qa.gd"):
+    for script in ("release_updates_qa.gd", "encounter_rules_qa.gd", "artillery_balance_qa.gd", "r7_class_qa.gd", "r7_gameplay_qa.gd", "r8_identity_qa.gd", "r9_qa.gd", "r9_description_qa.gd", "r10_qa.gd", "r11_motion_qa.gd", "r12_gameplay_qa.gd", "sfx_r5_qa.gd", "r13_audio_qa.gd"):
         run(prefix + ["--script", f"res://tests/{script}"])
     run(prefix + ["--script", "res://tests/art_upgrade_integration_qa.gd", "--", "--assets"])
     run([sys.executable, ROOT / "tests/run_latency_pair.py", "--godot", editor, "--output", output / "latency-qa", "--delay-ms", "90"], 90)

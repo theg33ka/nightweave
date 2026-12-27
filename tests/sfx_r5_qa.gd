@@ -31,8 +31,11 @@ func test():
 	AudioServer.add_bus_effect(0,cap)
 	for cue in sfx.MIX:
 		var pair:Array=sfx.bank[cue]
-		check(pair.size()>=2 and pair.size()<=3, "missing variants "+cue)
-		if pair.size()>=2:check(pair[0].get_length()>.04 and pair[0].data!=pair[1].data,"bad PCM "+cue)
+		if cue in Sound.REAL_SAMPLES:
+			check(pair.size()==Sound.REAL_SAMPLES[cue].size() and int(sfx.real_loaded.get(cue,0))==pair.size(),"missing authored samples "+cue)
+		else:check(pair.size()>=2 and pair.size()<=3, "missing legacy variants "+cue)
+		if not pair.is_empty():check(pair[0].get_length()>.04,"bad PCM "+cue)
+		if pair.size()>=2:check(pair[0].data!=pair[1].data,"variants identical "+cue)
 	check(sfx.channels.size()==10,"voice pool size")
 	for role in 8:
 		for slot in 3:

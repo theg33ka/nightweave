@@ -12,6 +12,7 @@ const Keepsake=preload("res://src/watch_keepsake.gd")
 const MenuPaint=preload("res://src/menu_paint.gd")
 const InspectUI=preload("res://src/inspect_ui.gd")
 const AbilityRail=preload("res://src/ability_rail.gd")
+const Sound=preload("res://src/sfx.gd")
 const CLASS_COMMON:=Color("#a8e8d0")
 const CLASS_PERSONAL:=Color("#75d9fb")
 const CLASS_EVOLUTION:=Color("#e4b5ff")
@@ -157,6 +158,23 @@ var defeat_panel:Control
 var gear_hud:Label
 var build_summary:Label
 var shortcuts:Control
+var audio_muted:=false
+var audio_levels:Dictionary=Sound.DEFAULT_LEVELS.duplicate()
+var settings_mute:Button
+var settings_wide:Button
+var audio_sliders:Dictionary={}
+var audio_value_labels:Dictionary={}
+
+func settings_open()->bool:return is_instance_valid(shortcuts)
+
+func set_audio_settings(muted:bool,values:Dictionary,wide:bool)->void:
+	audio_muted=muted;audio_levels=Sound.normalize_levels(values);fullscreen=wide
+	if is_instance_valid(settings_mute):settings_mute.text="ЗВУК · "+("ВЫКЛ" if muted else "ВКЛ")
+	if is_instance_valid(settings_wide):settings_wide.text="ПОЛНЫЙ ЭКРАН · "+("ВКЛ" if wide else "ВЫКЛ")
+	for key in audio_sliders:
+		if not is_instance_valid(audio_sliders[key]):continue
+		audio_sliders[key].set_value_no_signal(float(audio_levels[key])*100.)
+		audio_value_labels[key].text="%d%%"%roundi(float(audio_levels[key])*100.)
 var fullscreen:=false
 var playing:=false
 var last_status:Dictionary={}
@@ -300,7 +318,7 @@ func layer_control(parent:Control)->Control:
 func clear()->void:
 	for child in base.get_children():base.remove_child(child);child.queue_free()
 	sheet=null;hud=null;veil=null;defeat_panel=null;playing=false;lan_select=null;lan_rows.clear();lan_address="";lan_port=0;role_buttons.clear();gear_buttons.clear();hud_role=-1;slots.clear();last_status.clear();form_labels.clear();card_desc.clear();card_titles.clear();card_tiers.clear();card_ranks.clear();card_glyphs.clear();upgrade_last_signature=""
-	hero_markers.clear();hero_stats.clear();form_names.clear();card_categories.clear();card_accents.clear();card_deltas.clear();card_evolutions.clear();card_impacts.clear();card_flavors.clear();card_action_notes.clear();settings_focus.clear();settings_previous=null;shortcuts=null;waiting_prev=false;focused_offer=false;build_stats_signature=""
+	hero_markers.clear();hero_stats.clear();form_names.clear();card_categories.clear();card_accents.clear();card_deltas.clear();card_evolutions.clear();card_impacts.clear();card_flavors.clear();card_action_notes.clear();settings_focus.clear();settings_previous=null;shortcuts=null;settings_mute=null;settings_wide=null;audio_sliders.clear();audio_value_labels.clear();waiting_prev=false;focused_offer=false;build_stats_signature=""
 	inspector=null;offer_rail=null;own_offer_visible=false;inspect_held=false;offer_tip_data.clear()
 
 func portrait(index:int)->Texture2D:
@@ -325,7 +343,7 @@ func picture(parent:Control,tex:Texture2D,x:float,y:float,w:float,h:float,covere
 	img.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return img
 func menu(saved:bool,note:String="",address:String="",muted:bool=false,wide:bool=false)->void:
-	fullscreen=wide;menu_saved=saved
+	fullscreen=wide;menu_saved=saved;audio_muted=muted
 	clear()
 	sheet=layer_control(base)
 	var paint:=MenuPaint.new();sheet.add_child(paint);paint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);menu_art=paint
@@ -408,7 +426,7 @@ func menu(saved:bool,note:String="",address:String="",muted:bool=false,wide:bool
 	if note.is_empty():
 		message.text="Для игры вдвоём нужна общая сеть или Radmin VPN."
 		message.add_theme_color_override("font_color",DIM)
-	btn(sheet,"Настройки",874,653,174,30,func():settings(muted))
+	btn(sheet,"Настройки",874,653,174,30,func():settings(audio_muted))
 	btn(sheet,"Выйти",1056,653,174,30,func():action.emit("quit",null))
 	# Parent retains the same action signal, so old network/save logic is unchanged.
 	role_buttons[role].focus_neighbor_bottom=solo.get_path()
@@ -457,33 +475,57 @@ func close_settings()->void:
 	if is_instance_valid(shortcuts):
 		sound_action.emit("close")
 		shortcuts.queue_free();shortcuts=null
+		settings_mute=null;settings_wide=null;audio_sliders.clear();audio_value_labels.clear()
+		action.emit("audio_settings_closed",null)
 	for c in settings_focus:
 		if is_instance_valid(c):c.focus_mode=settings_focus[c]
 	settings_focus.clear()
 	if is_instance_valid(settings_previous):settings_previous.grab_focus()
+
+func _volume_row(key:String,title:String,y:float)->void:
+	txt(shortcuts,title,292,y,240,30,17,INK)
+	var slider:=HSlider.new()
+	slider.name="Audio_"+key;slider.min_value=0.;slider.max_value=100.;slider.step=1.
+	shortcuts.add_child(slider);slider.position=Vector2(520,y+3);slider.size=Vector2(407,28)
+	slider.add_theme_stylebox_override("slider",tone(Color("#0c1424"),LINE,8))
+	slider.add_theme_stylebox_override("grabber_area",tone(Color("#68b9a2"),Color.TRANSPARENT,8))
+	slider.add_theme_stylebox_override("grabber_area_highlight",tone(MINT,Color.TRANSPARENT,8))
+	slider.tooltip_text=title+"  ·  0–100%"
+	slider.set_value_no_signal(float(audio_levels[key])*100.)
+	var pct:=txt(shortcuts,"%d%%"%roundi(slider.value),935,y,57,30,16,MINT);center(pct)
+	audio_sliders[key]=slider;audio_value_labels[key]=pct
+	slider.value_changed.connect(func(value:float):
+		audio_levels[key]=value/100.;pct.text="%d%%"%roundi(value)
+		action.emit("audio_level",[key,value/100.]))
+
 func settings(muted:bool)->void:
 	if is_instance_valid(shortcuts):return
+	audio_muted=muted
+	action.emit("audio_settings_opened",null)
 	sound_action.emit("open")
 	settings_previous=get_viewport().gui_get_focus_owner()
-	if is_instance_valid(sheet):
-		for found in sheet.find_children("*","Control",true,false):
-			var c:Control=found
-			if c.focus_mode!=Control.FOCUS_NONE:
-				settings_focus[c]=c.focus_mode;c.focus_mode=Control.FOCUS_NONE
-	shortcuts=layer_control(base)
+	for found in base.find_children("*","Control",true,false):
+		var c:Control=found
+		if c.focus_mode!=Control.FOCUS_NONE:
+			settings_focus[c]=c.focus_mode;c.focus_mode=Control.FOCUS_NONE
+	shortcuts=layer_control(base);shortcuts.z_index=100
 	var shade:=ColorRect.new();shortcuts.add_child(shade);shade.position=Vector2(-4096,-4096);shade.size=Vector2(9472,8912);shade.color=Color("#070a14db");shade.mouse_filter=Control.MOUSE_FILTER_STOP
-	panel(shortcuts,Rect2(338,114,604,492),Color("#151d31"),Color("#617394"),24)
-	section_label(shortcuts,"NIGHTWEAVE  /  ПРЕДПОЧТЕНИЯ",370,138,540)
-	txt(shortcuts,"Настройки",368,167,545,52,37,INK)
-	txt(shortcuts,"Настройки применяются сразу.",370,224,540,27,17,DIM)
-	var audio:=btn(shortcuts,"Звук  ·  "+("ВЫКЛ" if muted else "ВКЛ"),370,266,540,49,func():action.emit("mute",null))
-	btn(shortcuts,"Полный экран  ·  "+("ВКЛ" if fullscreen else "ВЫКЛ"),370,325,540,49,func():action.emit("wide",null))
-	panel(shortcuts,Rect2(370,390,540,108),Color("#0d1425"),LINE,13)
-	txt(shortcuts,"УПРАВЛЕНИЕ",384,398,510,24,14,MINT)
-	txt(shortcuts,"WASD / стрелки — движение  ·  мышь — прицел",384,426,510,27,15,INK)
-	txt(shortcuts,"F — автоприцел   K — автоулучшения   1–3 — выбор",384,455,510,27,15,DIM)
-	btn(shortcuts,"Назад",370,532,540,47,close_settings,true)
-	audio.grab_focus()
+	panel(shortcuts,Rect2(262,38,756,644),Color("#151d31"),Color("#617394"),24)
+	section_label(shortcuts,"NIGHTWEAVE  /  ПРЕДПОЧТЕНИЯ",292,62,696)
+	txt(shortcuts,"Настройки",290,88,696,44,33,INK)
+	txt(shortcuts,"Громкость меняется сразу и сохраняется.",292,137,694,25,16,DIM)
+	settings_mute=btn(shortcuts,"ЗВУК · "+("ВЫКЛ" if muted else "ВКЛ"),292,173,339,41,func():action.emit("mute",null))
+	settings_wide=btn(shortcuts,"ПОЛНЫЙ ЭКРАН · "+("ВКЛ" if fullscreen else "ВЫКЛ"),647,173,339,41,func():action.emit("wide",null))
+	panel(shortcuts,Rect2(282,228,716,284),Color("#0d1425"),LINE,13)
+	_volume_row("master","Общая громкость",244)
+	_volume_row("sfx","Эффекты / интерфейс",295)
+	_volume_row("voices","Голоса героев и врагов",346)
+	_volume_row("ambience","Окружение",397)
+	_volume_row("music","Музыка",448)
+	txt(shortcuts,"WASD — движение  ·  мышь — прицел  ·  F — автоатака",292,530,694,24,14,DIM)
+	txt(shortcuts,"K — автоулучшения  ·  1–4 — выбор  ·  Esc — назад",292,557,694,24,14,DIM)
+	btn(shortcuts,"Назад",292,602,694,46,close_settings,true)
+	settings_mute.grab_focus()
 
 func pick_role(which:int)->void:
 	role=clampi(which,0,7)
@@ -715,8 +757,9 @@ func enter()->void:
 	veil_note=txt(veil,"",360,324,560,54,18,DIM);center(veil_note);_wrap_label(veil_note,false)
 	build_summary=txt(veil,"",357,383,566,33,15,INK);center(build_summary)
 	build_stats_label=txt(veil,"",354,418,572,54,15,MINT);center(build_stats_label);_wrap_label(build_stats_label,false)
-	veil_ready=btn(veil,"Я готов",351,488,277,54,func():action.emit("ready",null),true)
-	btn(veil,"В меню",652,488,277,54,func():action.emit("exit",null))
+	veil_ready=btn(veil,"Я готов",351,488,184,54,func():action.emit("ready",null),true)
+	btn(veil,"Настройки",548,488,184,54,func():settings(audio_muted))
+	btn(veil,"В меню",745,488,184,54,func():action.emit("exit",null))
 	ready_self=txt(veil,"",354,550,274,28,15,MINT);center(ready_self)
 	ready_peer=txt(veil,"",652,550,274,28,15,MINT);center(ready_peer)
 	veil.visible=false

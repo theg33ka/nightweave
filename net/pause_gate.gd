@@ -25,6 +25,7 @@ var _rows: Array = []
 var _lost_server := false
 var _blurred := false
 var _upgrade_requested := false
+var settings_modal:=false
 
 func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS
@@ -65,6 +66,7 @@ func begin_session() -> void:
 
 func end_session() -> void:
     _active = false
+    settings_modal=false
     _lost_server = false
     _local_mask = 0
     _upgrade_requested = false
@@ -116,7 +118,7 @@ func _set_reason(bit: int, value: bool) -> void:
     status_changed.emit()
 
 func _input(event: InputEvent) -> void:
-    if not _active or not event is InputEventKey:
+    if not _active or settings_modal or not event is InputEventKey:
         return
     var key := event as InputEventKey
     if key.keycode == KEY_ESCAPE and key.pressed and not key.echo and _phase not in ["upgrade", "inventory"]:

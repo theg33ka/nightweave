@@ -36,6 +36,9 @@ var auto_aim:=true
 var current:Dictionary={}
 var view_serial:=0
 var muted:=false
+var audio_levels:Dictionary=Sound.DEFAULT_LEVELS.duplicate()
+var audio_pref_delay:=0.
+var settings_pause_owned:=false
 var wide:=false
 var ctr:=0
 var save_clock:=0.0
@@ -87,12 +90,13 @@ func _ready()->void:
 	if qa_role.is_empty() and config.load(PREF)==OK:
 		address=config.get_value("user","host","")
 		muted=config.get_value("user","mute",false)
+		audio_levels=Sound.levels_from_config(config)
 		auto_aim=config.get_value("user","auto",true)
 		wide=config.get_value("user","fullscreen",false)
 	update_display()
-	sfx=Sound.new();add_child(sfx);sfx.muted=muted
+	sfx=Sound.new();add_child(sfx);sfx.set_levels(audio_levels);sfx.muted=muted
 	art=load("res://art/arena_art.gd").new();art.name="Field";add_child(art);art.hide()
-	ui=UI.new();ui.name="Overlay";add_child(ui);ui.action.connect(_action);ui.sound_action.connect(_ui_sound)
+	ui=UI.new();ui.name="Overlay";add_child(ui);ui.action.connect(_action);ui.sound_action.connect(_ui_sound);ui.set_audio_settings(muted,audio_levels,wide)
 	gate=Gate.new();gate.name="PauseGate";add_child(gate);gate.status_changed.connect(_pause_changed)
 	multiplayer.connected_to_server.connect(_connected)
 	multiplayer.connection_failed.connect(func():leave("Не удалось подключиться. Проверь IP, порт и что хост ждёт в комнате.",false))
@@ -109,15 +113,17 @@ func _ready()->void:
 func pref()->void:
 	if not qa_role.is_empty():return
 	var cfg:=ConfigFile.new()
-	cfg.set_value("user","fullscreen",wide);cfg.set_value("user","host",address);cfg.set_value("user","mute",muted);cfg.set_value("user","auto",auto_aim);cfg.save(PREF)
+	cfg.set_value("user","fullscreen",wide);cfg.set_value("user","host",address);cfg.set_value("user","mute",muted);cfg.set_value("user","auto",auto_aim)
+	Sound.levels_to_config(cfg,audio_levels);cfg.save(PREF);audio_pref_delay=0.
 func _notification(what:int)->void:
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
+		if audio_pref_delay>0.:pref()
 		save_game()
 		if is_instance_valid(sfx):sfx.halt()
 		get_tree().quit()
 func _show_menu(msg:String)->void:
 	inspect_held=false;alt_event_down=false;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-	state="menu";mode="menu";myid=1;sim=null;current={};checkpoint_owned=false;art.hide()
+	state="menu";mode="menu";myid=1;sim=null;current={};checkpoint_owned=false;art.hide();settings_pause_owned=false
 	ui.menu(not read_save().is_empty(),msg,address,muted,wide)
 	if release_updates != null: release_updates.bind_screen(ui.sheet, Rect2(674,29,239,35))
 func _action(cmd:String,v:Variant)->void:
@@ -143,12 +149,27 @@ func _action(cmd:String,v:Variant)->void:
 		"defeat_menu":leave("Забег окончен.",false)
 		"ready":gate.set_manual(false)
 		"mute":
-			muted=not muted;sfx.muted=muted;pref();_show_menu("");ui.settings(muted)
+			muted=not muted;sfx.muted=muted;pref();ui.set_audio_settings(muted,audio_levels,wide)
 		"wide":
-			wide=not wide;update_display();pref();_show_menu("");ui.settings(muted)
+			wide=not wide;update_display();pref();ui.set_audio_settings(muted,audio_levels,wide)
+		"audio_level":
+			if v is Array and v.size()==2 and str(v[0]) in Sound.LEVEL_KEYS:
+				var key:=str(v[0]);var value:=clampf(float(v[1]),0.,1.)
+				audio_levels[key]=value;sfx.set_level(key,value);audio_pref_delay=.35
+		"audio_settings_opened":
+			if state=="run":
+				settings_pause_owned=not bool(gate.get_status().local_manual)
+				gate.settings_modal=true
+				if settings_pause_owned:gate.set_manual(true)
+		"audio_settings_closed":
+			if audio_pref_delay>0.:pref()
+			gate.settings_modal=false
+			if state=="run" and settings_pause_owned:gate.set_manual(false)
+			settings_pause_owned=false
 		"upgrade":choose_offer(int(v))
 		"inventory_state":gate.set_inventory(bool(v))
 		"quit":
+			if audio_pref_delay>0.:pref()
 			save_game()
 			sfx.halt()
 			get_tree().quit()
@@ -475,7 +496,7 @@ func present(_dt:float)->void:
 
 func _show_defeat()->void:
 	if state=="defeated":return
-	state="defeated";gate.end_session();art.set_frozen(true)
+	state="defeated";gate.end_session();art.set_frozen(true);sfx.stop_soundscape()
 	var recorded:=true
 	# Only retire a checkpoint that belongs to this run; an unrelated prior
 	# run remains intact if the current run never saved or resumed it.
@@ -499,6 +520,9 @@ func _exit_tree()->void:
 	lan.close()
 
 func _process(dt:float)->void:
+	if audio_pref_delay>0.:
+		audio_pref_delay-=dt
+		if audio_pref_delay<=0.:pref()
 	var focused:bool=DisplayServer.get_name()=="headless" or get_window().has_focus()
 	if not focused:alt_event_down=false
 	var held:bool=state=="run" and focused and (alt_event_down or Input.is_key_pressed(KEY_ALT) or Input.is_physical_key_pressed(KEY_ALT))
@@ -603,6 +627,10 @@ func _receive_waiting_nudge(sender:int)->void:
 		nudge_peer_ms[sender]=now;sfx.nudge()
 
 func _input(ev:InputEvent)->void:
+	if is_instance_valid(ui) and ui.settings_open():
+		if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode==KEY_ESCAPE:
+			ui.close_settings();get_viewport().set_input_as_handled()
+		return
 	# Pause shades deliberately consume GUI events; inspect the hovered
 	# control here so empty-area clicks still work without stealing buttons.
 	if ev is InputEventMouseButton and ev.button_index==MOUSE_BUTTON_LEFT and ev.pressed:
@@ -636,6 +664,7 @@ func _input(ev:InputEvent)->void:
 			sfx.ui_select();choose_offer(index);get_viewport().set_input_as_handled()
 
 func _unhandled_key_input(ev:InputEvent)->void:
+	if is_instance_valid(ui) and ui.settings_open():return
 	if not ev is InputEventKey or not ev.pressed or ev.echo:return
 	var key:int=ev.physical_keycode if ev.physical_keycode!=0 else ev.keycode
 	if key==KEY_F11:
