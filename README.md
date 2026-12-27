@@ -5,18 +5,18 @@
 
 Восемь героинь. Три стиля боя у каждой. Одна бесконечная ночь.
 
-[![Скачать Nightweave](https://img.shields.io/badge/Скачать-Windows%20x64-8de6ca?style=for-the-badge)](https://github.com/theg33ka/nightweave/releases/latest/download/Nightweave-Windows-x64.exe)
+[![Скачать Nightweave](https://img.shields.io/badge/Скачать-Windows%20x64-8de6ca?style=for-the-badge)](https://github.com/theg33ka/nightweave/releases/latest)
 [![Релизы](https://img.shields.io/github/v/release/theg33ka/nightweave?style=for-the-badge&color=546d9c)](https://github.com/theg33ka/nightweave/releases)
 
 </div>
 
 ## Как начать
 
-1. **[Скачать Nightweave.exe для Windows](https://github.com/theg33ka/nightweave/releases/latest/download/Nightweave-Windows-x64.exe).**
-2. Открыть скачанный файл, выбрать отдельную папку для установки и нажать «Установить и играть».
-3. В следующий раз запускать **Nightweave.exe** из выбранной папки. Лаунчер сам проверит обновление и скачает только новый пакет данных игры (.pck), не заменяя движок или EXE. Без интернета можно играть в уже установленную версию.
+1. **[Скачать ZIP для Windows](https://github.com/theg33ka/nightweave/releases/download/v1.4.1/Nightweave-v1.4.1-Windows-x64.zip)** (Nightweave-v…-Windows-x64.zip).
+2. Распаковать в выбранную папку, запустить **Nightweave-Visual.exe**. Оставить оба файла PCK рядом с ним. Свежие версии доступны на [странице релизов](https://github.com/theg33ka/nightweave/releases/latest).
+3. В следующий раз запускать тот же EXE: штатный Godot-запуск проверит наличие новой версии и скачает только проверенный PCK (~10 МБ). Можно пропустить обновление и играть офлайн.
 
-Godot, Steam и отдельный установщик зависимостей не нужны. Для ручной установки без лаунчера доступен ZIP на [странице релизов](https://github.com/theg33ka/nightweave/releases/latest): распакуйте оба игровых файла рядом и запустите Nightweave-Visual.exe.
+Godot и Steam устанавливать отдельно не нужно. Самораспаковывающийся C#-установщик v1.4.0 снят с рекомендуемого способа установки после детекта Defender. Не отключайте защиту и не добавляйте его в исключения.
 
 ## Что внутри
 
@@ -52,7 +52,7 @@ Godot, Steam и отдельный установщик зависимостей
 
 ## Обновления и сохранения
 
-Пакет устанавливается только после загрузки и проверки SHA-256 по метаданным релиза GitHub. Предыдущий пакет сохраняется. Лаунчер не меняет EXE при обновлении. Сохранения остаются в `%APPDATA%\Godot\app_userdata\Nightweave Visual\`.
+Пакет устанавливается только после загрузки и проверки SHA-256 по метаданным релиза GitHub. Предыдущий пакет сохраняется. Штатный Godot-запуск не меняет EXE при обновлении. Сохранения остаются в `%APPDATA%\Godot\app_userdata\Nightweave Visual\`.
 
 ## Разработка
 

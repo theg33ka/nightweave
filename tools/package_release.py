@@ -6,6 +6,8 @@ import pathlib
 import re
 import subprocess
 import sys
+import shutil
+import json
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -61,23 +63,37 @@ def build(editor, output, tag):
         raise RuntimeError("Standalone PCK missing")
     versioned_pack = output / f"Nightweave-{tag}-game.pck"
     versioned_pack.write_bytes(pack.read_bytes())
-    version_file = payload / "version.txt"
-    version_file.write_text(tag[1:], encoding="ascii")
-    for resource, path in [("engine", exe), ("pack", pack)]:
-        (payload / (resource+"_sha.txt")).write_text(hashlib.sha256(path.read_bytes()).hexdigest(), encoding="ascii")
+    # Bootstrap uses the exact official Godot export executable; the PCK is
+    # a small, independent project and only loads verified release game packs.
+    stage = output / "bootstrap-project"
+    stage.mkdir()
+    boot = stage / "nw_bootstrap"
+    boot.mkdir()
+    boot_src = ROOT / "tools/portable_bootstrap"
+    for name in ("start.gd", "start.tscn"):
+        shutil.copyfile(boot_src / name, boot / name)
+    digest = hashlib.sha256(versioned_pack.read_bytes()).hexdigest()
+    (boot / "base.json").write_text(json.dumps({"version": tag[1:], "size": versioned_pack.stat().st_size, "sha256": digest}), encoding="utf-8")
+    config = (ROOT / "project.godot").read_text(encoding="utf-8-sig")
+    config = config.replace('run/main_scene="res://main.tscn"', 'run/main_scene="res://nw_bootstrap/start.tscn"')
+    config = re.sub(r'^config/icon=.*\n', '', config, flags=re.M)
+    (stage / "project.godot").write_text(config, encoding="utf-8")
+    preset = (ROOT / "export_presets.cfg").read_text(encoding="utf-8-sig").replace('include_filter=""','include_filter="*.json"')
+    (stage / "export_presets.cfg").write_text(preset, encoding="utf-8")
+    portable = output / "portable"
+    portable.mkdir()
+    shutil.copyfile(exe, portable / GAME_EXE)
+    shutil.copyfile(versioned_pack, portable / versioned_pack.name)
+    bootstrap = portable / "Nightweave-Visual.pck"
+    run([editor, "--headless", "--path", stage, "--import"], 120)
+    run([editor, "--headless", "--path", stage, "--export-pack", "Windows Desktop", bootstrap], 120)
     if os.name == "nt":
-        csc = pathlib.Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-        launcher = output / "Nightweave-Windows-x64.exe"
-        run([csc, "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/codepage:65001",
-             "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll", "/r:System.Web.Extensions.dll",
-             f"/out:{launcher}", f"/resource:{exe},engine", f"/resource:{pack},pack",
-             f"/resource:{version_file},version", f"/resource:{payload/'engine_sha.txt'},engine_sha",
-             f"/resource:{payload/'pack_sha.txt'},pack_sha", ROOT/"tools/Launcher.cs"], 180)
-        run([launcher, "--self-test"], 90)
-    for artifact in [versioned_pack, output/"Nightweave-Windows-x64.exe"]:
-        if artifact.exists():
-            artifact.with_suffix(artifact.suffix+".sha256").write_text(f"{hashlib.sha256(artifact.read_bytes()).hexdigest()}  {artifact.name}\n", encoding="ascii")
-    assets = [(exe, GAME_EXE), (pack, pack.name), (ROOT / "README.md", "README_RU.txt"),
+        result = run([portable / GAME_EXE, "--headless", "--quit-after", "100", "--", "--nw-offline"])
+        if "NIGHTWEAVE_BOOTSTRAP_START " + tag[1:] not in result:
+            raise RuntimeError("Portable bootstrap did not start game")
+    versioned_pack.with_suffix(".pck.sha256").write_text(f"{digest}  {versioned_pack.name}\n", encoding="ascii")
+    assets = [(portable / GAME_EXE, GAME_EXE), (bootstrap, bootstrap.name),
+              (versioned_pack, versioned_pack.name), (ROOT / "README.md", "README_RU.txt"),
               (ROOT / "docs/HEROES_RU.md", "HEROES_RU.md"),
               (ROOT / "Licenses/Godot-LICENSE.txt", "Licenses/Godot-LICENSE.txt"),
               (ROOT / "Licenses/Godot-COPYRIGHT.txt", "Licenses/Godot-COPYRIGHT.txt")]
