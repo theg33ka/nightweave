@@ -38,6 +38,7 @@ static func bolt(sim,role:int,a:Vector2,b:Vector2,width:float,power:float,kind:S
 		hit(sim,owner,mid,power,dir_of(a,b)*12.)
 
 static func disk(sim,role:int,at:Vector2,rad:float,power:float,push:float,kind:String="burst",owner:Dictionary={}) -> void:
+	if not owner.is_empty():rad=Upgrades.radius(owner,rad)
 	fx(sim,role,kind,at,Vector2(rad,0))
 	for mid in sim.mobs.keys():
 		if not sim.mobs.has(mid):continue
@@ -169,12 +170,12 @@ static func ward(sim,p:Dictionary,id:int,dt:float)->void:
 		if form(p,2):h.reserve=true
 		fx(sim,0,"ward",p.p,Vector2(23,0),.7)
 	var post:=second_site(sim,p,id,Vector2(p.p)-Vector2(p.f)*86.) if form(p,2) else Vector2(p.p)
-	if charge(p,"attack_cd",dt,.16) and firing(p) and (not aimed(p) or nearest_id(sim,p.p,radius)>=0 or (form(p,2) and nearest_id(sim,post,radius*.78)>=0)):
+	if charge(p,"attack_cd",dt,.16) and firing(p) and (not aimed(p) or nearest_id(sim,p.p,Upgrades.radius(p,radius))>=0 or (form(p,2) and nearest_id(sim,post,Upgrades.radius(p,radius*.78))>=0)):
 		h.attack_cd=cooldown(p)
 		var push:=100. if variant(p)==1 else 58.
 		disk(sim,0,p.p,radius,strength(sim,p)*1.32,push+10.*rank(p,15),"burst",p)
 		if form(p,1):
-			var first:=nearest_id(sim,p.p,radius+24.)
+			var first:=nearest_id(sim,p.p,Upgrades.radius(p,radius+24.))
 			if first>=0:
 				var at:Vector2=sim.mobs[first].p
 				bolt(sim,0,p.p,at,21.,strength(sim,p)*1.20,"line",p)
@@ -282,16 +283,16 @@ static func gravity(sim,p:Dictionary,id:int,dt:float)->void:
 		h.tick=.20
 		for c in h.wells:
 			var center:Vector2=c
-			fx(sim,2,"well",center,Vector2(radius,float(h.phase)*3.),.26)
+			fx(sim,2,"well",center,Vector2(Upgrades.radius(p,radius),float(h.phase)*3.),.26)
 			for mid in sim.mobs.keys():
 				if not sim.mobs.has(mid):continue
 				var m:Dictionary=sim.mobs[mid]
 				var d:Vector2=center-Vector2(m.p)
-				if d.length_squared()<=radius*radius:
+				if d.length_squared()<=pow(Upgrades.radius(p,radius),2.):
 					var f:=.28 if int(m.k)==3 else 1.
 					hit(sim,p,mid,strength(sim,p)*.17,d.normalized()*(92. if variant(p)==1 else 70.)*f)
 			if form(p,1):
-				var satellite:=center+Vector2.from_angle(float(h.phase)*4.2)*radius*.62
+				var satellite:=center+Vector2.from_angle(float(h.phase)*4.2)*Upgrades.radius(p,radius)*.62
 				disk(sim,2,satellite,25.,strength(sim,p)*.42,5.,"sat",p)
 		if form(p,3) and h.wells.size()==2:
 			var a:Vector2=h.wells[0];var b:Vector2=h.wells[1]
@@ -368,57 +369,31 @@ static func tide(sim,p:Dictionary,id:int,dt:float)->void:
 
 static func thorn(sim,p:Dictionary,dt:float)->void:
 	var h:Dictionary=p.hero
-	if charge(p,"cd",dt,.22) and firing(p) and float(h.get("contract",0.))<=0.:
-		var mid:=target(sim,p,Kits.reach(4,variant(p)))
-		if mid<0:h.cd=.25
-		else:
-			h.cd=cooldown(p)
-			h.victim=mid
-			h.contract=Kits.duration(4,variant(p))+.13*rank(p,14)
-			h.ink=0.
-			h.heir=true
-			h.page=sim.mobs[mid].p
-			h.second=nearest_id(sim,h.page,147.,[mid]) if form(p,1) else -1
-			p.action_age=0.;p.cast_serial=int(p.get("cast_serial",0))+1
-	if float(h.get("contract",0.))>0.:
-		h.contract-=dt
-		var mid:int=h.victim
-		if sim.mobs.has(mid):
-			h.page=sim.mobs[mid].p
-			if charge(p,"ink",dt):
-				h.ink=maxf(.22,[.42,.30,.48][variant(p)]-.02*rank(p,15))
-				fx(sim,4,"sigil",h.page,Vector2(15,0),.43)
-				hit(sim,p,mid,strength(sim,p)*.94,Vector2.ZERO)
-				if form(p,1) and sim.mobs.has(h.second):
-					var b:Vector2=sim.mobs[h.second].p
-					fx(sim,4,"vine",h.page,b,.4)
-					hit(sim,p,h.second,strength(sim,p)*.52,Vector2.ZERO)
-		if not sim.mobs.has(mid) or h.contract<=0.:
-			if form(p,3):
-				if not h.has("pods"):h.pods=[]
-				if h.pods.size()<3:
-					h.pods.append({"p":h.page,"ttl":.62})
-					fx(sim,4,"seed",h.page,Vector2(48,0),.63)
-			if not sim.mobs.has(mid) and h.heir and form(p,2):
-				var next:=nearest_id(sim,h.page,170.)
-				if next>=0:
-					h.victim=next
-					h.contract=1.2
-					h.ink=.04
-					h.heir=false
-					h.second=nearest_id(sim,sim.mobs[next].p,147.,[next]) if form(p,1) else -1
-					fx(sim,4,"vine",h.page,sim.mobs[next].p,.45)
-				else:h.contract=0.;h.cd=minf(float(h.cd),.24)
-			else:
-				if not sim.mobs.has(mid):h.cd=minf(float(h.cd),.24)
-				h.contract=0.
-	if h.has("pods"):
-		for i in range(h.pods.size()-1,-1,-1):
-			var pod:Dictionary=h.pods[i]
-			pod.ttl-=dt
-			if pod.ttl<=0.:
-				disk(sim,4,pod.p,67.,strength(sim,p)*1.20,16.,"burst",p)
-				h.pods.remove_at(i)
+	var base_radius:=Kits.radius(4,variant(p))
+	var actual_radius:=Upgrades.radius(p,base_radius)
+	# Aura is centered on the owner, not a selected victim. A pulse has one
+	# damage event per enemy and bounded death echoes to avoid recursion.
+	if not charge(p,"cd",dt,.22) or not firing(p):return
+	if aimed(p) and nearest_id(sim,p.p,actual_radius+(Upgrades.radius(p,35.) if form(p,1) else 0.))<0:return
+	h.cd=cooldown(p)
+	p.action_age=0.;p.cast_serial=int(p.get("cast_serial",0))+1
+	h.aura_pulses=int(h.get("aura_pulses",0))+1
+	var power:=strength(sim,p)*(1.+.045*rank(p,14))
+	var at:Vector2=p.p
+	fx(sim,4,"burst",at,Vector2(actual_radius,0),.38)
+	var deaths:Array=[]
+	for mid in sim.mobs.keys():
+		if not sim.mobs.has(mid):continue
+		var m:Dictionary=sim.mobs[mid]
+		var distance:=Vector2(m.p).distance_to(at)
+		var dealt:=power if distance<=actual_radius else (power*.52 if form(p,1) and distance<=actual_radius+Upgrades.radius(p,35.) else 0.)
+		if dealt<=0.:continue
+		var old:Vector2=m.p
+		hit(sim,p,mid,dealt,Vector2.ZERO)
+		if not sim.mobs.has(mid) and form(p,2) and deaths.size()<2:deaths.append(old)
+	for pos in deaths:disk(sim,4,pos,63.,power*.55,20.,"burst",p)
+	if form(p,1):fx(sim,4,"trap",at,Vector2(actual_radius+Upgrades.radius(p,35.),0),.42)
+	if form(p,3) and int(h.aura_pulses)%3==0:disk(sim,4,at,base_radius*.84,power*.85,34.,"burst",p)
 
 static func lure(sim,m:Dictionary,normal_dest:Vector2)->Vector2:
 	if int(m.k)==3:return normal_dest
@@ -434,7 +409,7 @@ static func lure(sim,m:Dictionary,normal_dest:Vector2)->Vector2:
 		if trait_pos is Vector2:sources.append(trait_pos)
 		for source in sources:
 			var d:=Vector2(m.p).distance_squared_to(source)
-			if d<dist and d<=pow(148.+9.*rank(q,14),2.):
+			if d<dist and d<=pow(Upgrades.radius(q,148.+9.*rank(q,14)),2.):
 				dist=d
 				result=source
 	return result
@@ -467,12 +442,12 @@ static func theatre(sim,p:Dictionary,id:int,dt:float)->void:
 			disk(sim,5,source,Kits.radius(5,variant(p))+5.*rank(p,15),strength(sim,p)*2.2,38.,"burst",p)
 			if form(p,1):
 				for m in sim.mobs.values():
-					if m.k!=3 and source.distance_squared_to(m.p)<74.*74.:
+					if m.k!=3 and source.distance_squared_to(m.p)<pow(Upgrades.radius(p,74.),2.):
 						m.nw_root_t=sim.t+1.25
 						m.vel=Vector2.ZERO
-				fx(sim,5,"trap",source,Vector2(74,0),.7)
+				fx(sim,5,"trap",source,Vector2(Upgrades.radius(p,74.),0),.7)
 			if form(p,2):
-				var mid:=nearest_id(sim,source,270.)
+				var mid:=nearest_id(sim,source,Upgrades.radius(p,270.))
 				if mid>=0:
 					var d:=dir_of(source,sim.mobs[mid].p)
 					bolt(sim,5,source,source+d*229.,16.,strength(sim,p)*1.15,"fox",p)
@@ -481,7 +456,7 @@ static func theatre(sim,p:Dictionary,id:int,dt:float)->void:
 static func radio(sim,p:Dictionary,id:int,dt:float)->void:
 	var h:Dictionary=p.hero
 	if charge(p,"cd",dt,.25) and firing(p) and h.get("broadcast",[]).is_empty():
-		if aimed(p) and nearest_id(sim,p.p,Kits.reach(6,variant(p))*(1.6 if form(p,3) else 1.)+8.*rank(p,14))<0:return
+		if aimed(p) and nearest_id(sim,p.p,(Kits.reach(6,variant(p))*1.6+8.*rank(p,14) if form(p,3) else Upgrades.radius(p,Kits.radius(6,variant(p))+8.*rank(p,14))))<0:return
 		h.cd=cooldown(p)
 		var centers:Array=[Vector2(p.p)]
 		var anchors:Array=[id]
@@ -524,7 +499,7 @@ static func radio(sim,p:Dictionary,id:int,dt:float)->void:
 		var turn:=form(p,3)
 		var duration:float=w.duration
 		var phase:=clampf(float(w.age)/duration,0.,1.)
-		var r:=16.+phase*(Kits.radius(6,variant(p))-16.+8.*rank(p,14))
+		var r:=16.+phase*(Upgrades.radius(p,Kits.radius(6,variant(p))+8.*rank(p,14))-16.)
 		var a:=float(w.face)-1.2+phase*2.4
 		var end:=c+Vector2.from_angle(a)*(Kits.reach(6,variant(p))*1.6+12.*rank(p,14))
 		w.vfx-=dt

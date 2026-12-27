@@ -9,7 +9,7 @@ const Discovery=preload("res://net/lan_discovery.gd")
 const ReleaseUpdates = preload("res://src/release_updates.gd")
 var release_updates: Node
 const PORT:=27841
-const VER:=9
+const VER:=10
 const Lobby=preload("res://src/coop_lobby.gd")
 # Revised progression is still save schema v2, but R6 owns its own checkpoint.
 const LEGACY_R5_SAVE:="user://midnight-heroes.watch"

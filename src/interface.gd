@@ -27,7 +27,7 @@ const FORM_SUMMARIES:=[
 	["Повторный разряд из прежней позиции","Две новые цели в конце цепи","Разряд бьёт врагов на обратном пути"],
 	["Спутник бьёт врагов на орбите буя","Буй исчезает, отбрасывая врагов","Два буя и действующее поле между ними"],
 	["Два возвращающихся гребня","Обратная волна собирает опыт","Волна делает крюк к другу или врагам"],
-	["Вторая цель связана с первой","Цель погибает, проклятие переходит дальше","Когда проклятие спадает, взрываются шипы"],
+	["Внешнее кольцо на 52% силы","Убитые аурой враги взрываются","Каждый третий импульс взрывается"],
 	["Двойник останавливает врагов","Теневая лиса проносится по врагам","Два двойника замыкают ловушку"],
 	["Вторая волна от друга или цели","Удар любой героини активирует метку","Кольцо превращается в длинный луч"],
 	["Звезда взрывается в точке прицела","Дополнительный слабый луч","Цикл луча короче на 28%"]
@@ -439,7 +439,7 @@ func settings(muted:bool)->void:
 			if c.focus_mode!=Control.FOCUS_NONE:
 				settings_focus[c]=c.focus_mode;c.focus_mode=Control.FOCUS_NONE
 	shortcuts=layer_control(base)
-	var shade:=ColorRect.new();shortcuts.add_child(shade);shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);shade.color=Color("#070a14db");shade.mouse_filter=Control.MOUSE_FILTER_STOP
+	var shade:=ColorRect.new();shortcuts.add_child(shade);shade.position=Vector2(-4096,-4096);shade.size=Vector2(9472,8912);shade.color=Color("#070a14db");shade.mouse_filter=Control.MOUSE_FILTER_STOP
 	panel(shortcuts,Rect2(338,114,604,492),Color("#151d31"),Color("#617394"),24)
 	section_label(shortcuts,"NIGHTWEAVE  /  ПРЕДПОЧТЕНИЯ",370,138,540)
 	txt(shortcuts,"Настройки",368,167,545,52,37,INK)
@@ -665,7 +665,7 @@ func enter()->void:
 
 	# Existing deliberate shared pause gate, no new scene pause/input method here.
 	veil=layer_control(base)
-	var tint:=ColorRect.new();veil.add_child(tint);tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);tint.color=Color("#080b16cf");tint.mouse_filter=Control.MOUSE_FILTER_STOP
+	var tint:=ColorRect.new();veil.add_child(tint);tint.position=Vector2(-4096,-4096);tint.size=Vector2(9472,8912);tint.color=Color("#080b16cf");tint.mouse_filter=Control.MOUSE_FILTER_STOP
 	panel(veil,Rect2(320,130,640,460),Color("#151e32"),Color("#657897"),23)
 	var eye:=txt(veil,"NIGHTWEAVE   /   ПАУЗА",351,152,578,27,15,MINT);center(eye)
 	veil_head=txt(veil,"",351,185,578,49,32,INK);center(veil_head)
@@ -844,7 +844,7 @@ func defeat(frame:Dictionary,net_mode:String,recorded:bool=true)->void:
 	if is_instance_valid(upgrade_overlay):upgrade_overlay.hide()
 	if is_instance_valid(veil):veil.hide()
 	defeat_panel=layer_control(base)
-	var shade:=ColorRect.new();defeat_panel.add_child(shade);shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade:=ColorRect.new();defeat_panel.add_child(shade);shade.position=Vector2(-4096,-4096);shade.size=Vector2(9472,8912)
 	shade.color=Color("#080b16ee");shade.mouse_filter=Control.MOUSE_FILTER_STOP
 	panel(defeat_panel,Rect2(314,118,652,484),Color("#172036"),Color("#a96e88"),26)
 	var tag:=pill(defeat_panel,"NIGHTWEAVE  ·  ИТОГИ ВАХТЫ",493,140,294,33,CORAL)
@@ -878,8 +878,9 @@ func pause_view(status:Dictionary)->void:
 		offer_rail.size.y=560.
 	_sync_offer_visibility()
 	if not ordinary:return
-	veil_head.text="Возвращаемся в ночь" if phase=="countdown" else "Общая пауза"
+	veil_head.text="Возвращаемся в ночь" if phase=="countdown" else ("Пауза" if not multiplayer.has_multiplayer_peer() or multiplayer.get_peers().is_empty() else "Общая пауза")
 	veil_count.text=str(status.get("seconds",5)) if phase=="countdown" else "Ⅱ"
-	veil_note.text="Оба игрока готовы. Любая новая пауза отменит отсчёт." if phase=="countdown" else ("Нажми Esc ещё раз или выбери «Я готов»." if status.get("local_manual",false) else "Оба игрока должны вернуться в игру и снять паузу.")
+	veil_note.text="Оба игрока готовы. Любая новая пауза отменит отсчёт." if phase=="countdown" else ("Нажми Esc ещё раз или кнопку продолжения." if status.get("local_manual",false) else "Оба игрока должны вернуться в игру и снять паузу.")
+	veil_ready.text="Продолжить" if not multiplayer.has_multiplayer_peer() or multiplayer.get_peers().is_empty() else "Я готов"
 	veil_ready.disabled=not status.get("local_manual",false)
 	if appeared and not veil_ready.disabled:veil_ready.grab_focus()

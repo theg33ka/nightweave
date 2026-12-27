@@ -26,7 +26,7 @@ func test()->void:
 	check(m.effect.contains("3,60") and m.effect.contains("0,75") and m.effect.contains("радиусе"),"explosive trail timing")
 	var d:=U.mechanic(37,5,1,p,7)
 	check(d.contains("240") and d.contains("220") and d.contains("приманку"),"fox bait details")
-	ui.enter();p.pending=1;p.cards=[25,17,14,13];p.card_rarity=[0,1,1,2]
+	ui.enter();p.pending=1;p.cards=[25,17,U.RADIUS_CARD,13];p.card_rarity=[0,1,1,2]
 	ui.render(s.frame(),1,true,"Соло")
 	await process_frame
 	await process_frame

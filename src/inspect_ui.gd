@@ -49,7 +49,7 @@ func bind(ui)->void:
 	strip.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
 	strip.hide()
 	inv=host.layer_control(self)
-	var shade:=ColorRect.new();inv.add_child(shade);shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade:=ColorRect.new();inv.add_child(shade);shade.position=Vector2(-4096,-4096);shade.size=Vector2(9472,8912)
 	shade.color=Color("#070a14d7");shade.mouse_filter=Control.MOUSE_FILTER_STOP
 	host.panel(inv,Rect2(22,21,1236,678),Color("#111b2ef8"),Color("#6881a8"),22)
 	host.txt(inv,"ИНВЕНТАРЬ  /  ТЕКУЩИЙ ЗАБЕГ",44,32,880,43,33,TEXT)

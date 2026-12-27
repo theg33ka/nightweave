@@ -26,7 +26,7 @@ static func ward_pop(sim,p:Dictionary,pos:Vector2)->void:
 	if a<=0:return
 	var h:=state(p)
 	h.bastion={"p":pos,"left":2.2+.22*a,"pulse":0.,"heal":0.}
-	P.fx(sim,0,"bastion",pos,Vector2(72.+8.*a,0),minf(2.4,2.2+.22*a))
+	P.fx(sim,0,"bastion",pos,Vector2(U.radius(p,72.+8.*a),0),minf(2.4,2.2+.22*a))
 	mark_event(p)
 static func lure_pos(p:Dictionary)->Variant:
 	if int(p.role)!=5 or rank(p,37)<=0:return null
@@ -59,7 +59,7 @@ static func hit(sim,p:Dictionary,at:Vector2)->void:
 			var a:=rank(p,31)
 			if a>0 and float(h.cd)<=0.:
 				h.cd=4.2-.25*a;h.anchor={"p":at,"left":1.7+.24*a,"tick":0.,"phase":0.}
-				P.fx(sim,2,"anchor_well",at,Vector2(78.+9.*a,0),.32);mark_event(p)
+				P.fx(sim,2,"anchor_well",at,Vector2(U.radius(p,78.+9.*a),0),.32);mark_event(p)
 		6:
 			var a:=rank(p,39)
 			if a<=0:return
@@ -94,7 +94,7 @@ static func tick(sim,p:Dictionary,id:int,dt:float,movement:Vector2)->void:
 	match int(p.role):
 		0:
 			if not h.has("bastion"):return
-			var a:=rank(p,27);var b:=rank(p,28);var q:Dictionary=h.bastion;var at:=Vector2(q.p);var radius:=72.+8.*a
+			var a:=rank(p,27);var b:=rank(p,28);var q:Dictionary=h.bastion;var at:=Vector2(q.p);var radius:=U.radius(p,72.+8.*a)
 			q.left-=dt;q.pulse-=dt;q.heal-=dt
 			if q.left<=0.:h.erase("bastion");return
 			if q.pulse<=0.:
@@ -122,14 +122,14 @@ static func tick(sim,p:Dictionary,id:int,dt:float,movement:Vector2)->void:
 				h.erase("anchor")
 				if b>0:
 					for g in sim.gems.values():
-						if Vector2(g.p).distance_squared_to(at)<pow(135.+20.*b,2):g.rush=true
-					P.disk(sim,2,at,radius,power(sim,p)*(.35+.14*b),75.)
+						if Vector2(g.p).distance_squared_to(at)<pow(U.radius(p,135.+20.*b),2):g.rush=true
+					P.disk(sim,2,at,U.radius(p,radius),power(sim,p)*(.35+.14*b),75.)
 				return
 			if q.tick<=0.:
-				q.tick=.15;P.fx(sim,2,"anchor_well",at,Vector2(radius,float(q.phase)),.25)
+				q.tick=.15;P.fx(sim,2,"anchor_well",at,Vector2(U.radius(p,radius),float(q.phase)),.25)
 				for mid in sim.mobs.keys():
 					var d:=at-Vector2(sim.mobs[mid].p)
-					if d.length_squared()<radius*radius:sim.damage(mid,0.,d.normalized()*60.)
+					if d.length_squared()<pow(U.radius(p,radius),2.):sim.damage(mid,0.,d.normalized()*60.)
 		3:
 			var a:=rank(p,33);var b:=rank(p,34)
 			if a<=0:return
@@ -154,11 +154,11 @@ static func tick(sim,p:Dictionary,id:int,dt:float,movement:Vector2)->void:
 			h.seed.left-=dt
 			if h.seed.left<=0.:
 				var a:=rank(p,35);var b:=rank(p,36);var at:=Vector2(h.seed.p);h.erase("seed")
-				var mid:=P.nearest_id(sim,at,140.+15.*a)
+				var mid:=P.nearest_id(sim,at,U.radius(p,140.+15.*a))
 				if mid>=0:
 					var end:=Vector2(sim.mobs[mid].p);line(sim,p,at,end,14.,power(sim,p)*(.62+.16*a),"vine")
 					if b>0:
-						var second:=P.nearest_id(sim,end,115.+12.*b,[mid])
+						var second:=P.nearest_id(sim,end,U.radius(p,115.+12.*b),[mid])
 						if second>=0:line(sim,p,end,sim.mobs[second].p,12.,power(sim,p)*(.30+.09*b),"vine",.36+.14*b)
 		5:
 			var a:=rank(p,37)
@@ -171,7 +171,7 @@ static func tick(sim,p:Dictionary,id:int,dt:float,movement:Vector2)->void:
 			if not h.has("decoy"):return
 			var q:Dictionary=h.decoy;q.left-=dt;q.fx-=dt
 			if q.left<=0.:
-				var at:=Vector2(q.p);h.erase("decoy");var mid:=P.nearest_id(sim,at,220.)
+				var at:=Vector2(q.p);h.erase("decoy");var mid:=P.nearest_id(sim,at,U.radius(p,220.))
 				if mid>=0:line(sim,p,at,sim.mobs[mid].p,15.,power(sim,p)*(.50+.13*a),"fox")
 			elif q.fx<=0.:q.fx=.25;P.fx(sim,5,"lure",q.p,Vector2(15,0),.32)
 		6:

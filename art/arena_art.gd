@@ -248,7 +248,7 @@ func _draw_attached_fx()->bool:
 		var number:=int(state.get("orbits",0))
 		for i in number:
 			var angle:=_clock*3.2+i*TAU/number
-			HeroEffects.orbit_blade(self,center+Vector2.from_angle(angle)*54.,angle,role)
+			HeroEffects.orbit_blade(self,center+Vector2.from_angle(angle)*float(state.get("orbit_radius",54.)),angle,role)
 		for mine in state.get("mines",[]):
 			HeroEffects.mine(self,_screen(Vector2(mine.p)),float(mine.left)+lag,role)
 		for decoy in state.get("decoys",[]):
@@ -272,6 +272,15 @@ func _draw_attached_fx()->bool:
 					dir=Vector2(old.dir).lerp(dir,_interp).normalized()
 					break
 			HeroEffects.crest_smooth(self,_screen(wave_point),dir,float(w.get("width",0.)))
+		var aura:Dictionary=state.get("aura",{})
+		if not aura.is_empty():
+			var rr:=float(aura.radius)
+			draw_circle(center,rr,Color("#df67961a"))
+			draw_arc(center,rr,0.,TAU,64,Color("#e17aaf8a"),1.4,true)
+			if bool(aura.get("outer",false)):draw_arc(center,rr*(1.+35./maxf(1.,float([112.,88.,148.][clampi(int(data.get("weapon",0)),0,2)]))),0.,TAU,64,Color("#e17aaf45"),1.,true)
+			for j in 8:
+				var d:=Vector2.from_angle(float(j)*TAU/8.+_clock*.14)
+				draw_line(center+d*(rr-6.),center+d*rr,Color("#ef87bdba"),1.7,true)
 		var curse:Dictionary=state.get("curse",{})
 		if not curse.is_empty():
 			HeroEffects.curse_smooth(self,_screen(curse.p),float(curse.left),_clock)

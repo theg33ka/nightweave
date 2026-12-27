@@ -82,7 +82,7 @@ func add_player(id:int,role:int,slot:int=0,weapon:int=-1) -> void:
 	p.ranks.fill(0)
 	p.weapon=clampi(weapon if weapon>=0 else 0,0,2)
 	p.clip=Kits.clip(int(p.role),int(p.weapon))
-	p.maxhp=float(Heroes.HEROES[p.role].hp)
+	p.maxhp=Upgrades.max_health(int(p.role),p.ranks,lv)
 	p.hp=p.maxhp
 	players[id] = p
 	keys[id] = {"m":Vector2.ZERO,"a":Vector2.RIGHT,"auto":true,"fire":false}
@@ -150,7 +150,7 @@ func offers(p:Dictionary)->void:
 	var general:Array=[]
 	var personal:Array=[]
 	for i in Upgrades.COUNT:
-		if i==Upgrades.TRANSFORM or i>=Upgrades.TRAIT_START:continue
+		if i==Upgrades.TRANSFORM or Upgrades.is_trait(i):continue
 		if not Upgrades.SHARED_PASSIVE.has(i) and i not in [14,15] and lv<7:continue
 		if not Upgrades.eligible(i,p):continue
 		if Upgrades.is_personal(i):personal.append(i)
@@ -239,6 +239,8 @@ func gain(amt:float) -> void:
 		sound_cues[3]+=1
 		for id in players:
 			var p=players[id]
+			p.maxhp+=2.
+			if p.down<=0.:p.hp=minf(p.maxhp,p.hp+2.)
 			unlock_support(p)
 			unlock_forms(p)
 			p.pending+=1
@@ -466,6 +468,9 @@ func damage(mid:int,amount:float,push:Vector2) -> void:
 		mobs.erase(mid)
 
 func area(pos:Vector2,radius:float,amt:float,role:int=-1) -> void:
+	for p in players.values():
+		if int(p.role)==role:
+			radius=Upgrades.radius(p,radius);break
 	for mid in mobs.keys():
 		var d:Vector2=mobs[mid].p-pos
 		if d.length_squared()<radius*radius:damage(mid,amt,d.normalized()*72.)
@@ -486,7 +491,7 @@ func primary_hit(id:int,mid:int,power:float,push:Vector2)->void:
 	if not mobs.has(mid):shot_kill_perks(p,at,power)
 	if p.ranks[8]>0 and rng.randf()<.18+.28*(1.-exp(-.15*p.ranks[8])):
 		for other in mobs.keys():
-			if other!=mid and Vector2(mobs[other].p).distance_squared_to(at)<95.*95.:
+			if other!=mid and Vector2(mobs[other].p).distance_squared_to(at)<pow(Upgrades.radius(p,95.),2.):
 				var pos:Vector2=mobs[other].p
 				damage(other,power*(.52+.08*p.ranks[8]),Vector2.ZERO)
 				drop_fx(pos,2,.19)
@@ -522,7 +527,7 @@ func hit_player(p:Dictionary,amount:float,source:Vector2,inv_time:float)->void:
 func orbit_centers(p:Dictionary,stamp:float)->Array:
 	var n:=mini(3,int(p.ranks[18]))
 	var result:Array=[]
-	for i in n:result.append(Vector2(p.p)+Vector2.from_angle(stamp*3.2+i*TAU/n)*54.)
+	for i in n:result.append(Vector2(p.p)+Vector2.from_angle(stamp*3.2+i*TAU/n)*Upgrades.radius(p,54.))
 	return result
 
 func run_perks(p:Dictionary,dt:float,moved:float)->void:
@@ -536,7 +541,7 @@ func run_perks(p:Dictionary,dt:float,moved:float)->void:
 		for at in orbit_centers(p,t):
 			for mid in mobs.keys():
 				if seen.has(mid):continue
-				if Vector2(mobs[mid].p).distance_squared_to(at)<22.*22.:
+				if Vector2(mobs[mid].p).distance_squared_to(at)<pow(Upgrades.radius(p,22.),2.):
 					seen[mid]=true
 					damage(mid,base_power*(.32+.08*rank[18]),Vector2.ZERO)
 					if Upgrades.linked(rank,1) and p.orbit_heal_cd<=0.:
@@ -552,7 +557,7 @@ func run_perks(p:Dictionary,dt:float,moved:float)->void:
 			if Upgrades.linked(rank,2):
 				var drawn:=false
 				for gem in gems.values():
-					if Vector2(gem.p).distance_squared_to(p.p)<180.*180.:
+					if Vector2(gem.p).distance_squared_to(p.p)<pow(Upgrades.radius(p,180.),2.):
 						drawn=drawn or not bool(gem.get("rush",false))
 						gem["rush"]=true
 				if drawn:Powers.fx(self,int(p.role),"burst",p.p,Vector2(180.,0.),.55)
@@ -623,23 +628,23 @@ func update_player(id:int,dt:float) -> void:
 	if int(p.get("cast_serial",0))!=cast_before:
 		p.cast_dir=Vector2(p.f)
 		p.fired+=1;sound_cues[0]+=1
-		if rank[9]>0 and int(p.fired)%4==0:
+		if int(p.role)==7 and rank[9]>0 and int(p.fired)%4==0:
 			var sid:=shot(p.p,aim,3,power*(1.35+.095*rank[9]),id,int(p.role))
 			if sid>=0 and Upgrades.linked(rank,6):shots[sid].pierce+=1
-		if rank[16]>0 and int(p.fired)%maxi(2,5-int(rank[16]))==0:
+		if int(p.role)==7 and rank[16]>0 and int(p.fired)%maxi(2,5-int(rank[16]))==0:
 			for i in 3:shot(p.p,aim.rotated((i-1)*.32),Kits.projectile(int(p.role),int(p.weapon)),power*.58,id,int(p.role))
-		if rank[22]>0 and int(p.fired)%maxi(3,6-int(rank[22]))==0:shot(p.p,aim.rotated(.23),1,power*.78,id,int(p.role))
+		if int(p.role)==7 and rank[22]>0 and int(p.fired)%maxi(3,6-int(rank[22]))==0:shot(p.p,aim.rotated(.23),1,power*.78,id,int(p.role))
 	if not firing:return
 	if input.auto and near.is_empty():return
 	if p.batcd<=0:
-		if rank[1]>0:
+		if int(p.role)==7 and rank[1]>0:
 			for i in range(mini(3,rank[1])):shot(p.p,aim.rotated(rng.randf_range(-.7,.7)),1,power*.85+rank[1]*2.,id,int(p.role))
 		p.batcd=1.6/pace
 	if p.orbcd<=0:
-		if rank[3]>0:shot(p.p,aim,2,power+rank[3]*3.,id,int(p.role))
+		if int(p.role)==7 and rank[3]>0:shot(p.p,aim,2,power+rank[3]*3.,id,int(p.role))
 		p.orbcd=2.4/pace
 	if p.lancecd<=0:
-		if rank[4]>0:shot(p.p,aim,3,power+rank[4]*3.,id,int(p.role))
+		if int(p.role)==7 and rank[4]>0:shot(p.p,aim,3,power+rank[4]*3.,id,int(p.role))
 		p.lancecd=1.8/pace
 	if p.pulsecd<=0:
 		if rank[2]>0:area(p.p,115.+minf(125,rank[2]*9.),power+rank[2]*2.,int(p.role))
@@ -753,12 +758,12 @@ func step(dt:float) -> void:
 					if shooter.hp>old_hp and Upgrades.linked(shooter.ranks,0):drop_fx(shooter.p,3,.42)
 				if shooter.ranks[8]>0 and kind!=2 and rng.randf()<.18+.28*(1.-exp(-.15*shooter.ranks[8])):
 					for other in candidates:
-						if other!=mid and mobs.has(other) and Vector2(mobs[other].p).distance_squared_to(m.p)<95.*95.:
+						if other!=mid and mobs.has(other) and Vector2(mobs[other].p).distance_squared_to(m.p)<pow(Upgrades.radius(shooter,95.),2.):
 							damage(other,s.power*(.52+.08*shooter.ranks[8]),Vector2.ZERO)
 							drop_fx(mobs[other].p,2,.19) if mobs.has(other) else drop_fx(m.p,2,.19)
 							break
 			drop_fx(s.p,2,.14)
-			if kind==2:area(s.p,92.,s.power*.75)
+			if kind==2:area(s.p,92.,s.power*.75,int(shooter.role) if not shooter.is_empty() else -1)
 			if s.pierce<=0:
 				shots.erase(sid)
 				break
@@ -800,7 +805,7 @@ func _attached_fx(p:Dictionary,id:int)->Dictionary:
 	var h:Dictionary=p.hero
 	var result:Dictionary={}
 	if p.down>0:return result
-	if p.ranks[18]>0:result["orbits"]=mini(3,int(p.ranks[18]))
+	if p.ranks[18]>0:result["orbits"]=mini(3,int(p.ranks[18]));result["orbit_radius"]=Upgrades.radius(p,54.)
 	if not p.mines.is_empty():result["mines"]=p.mines.duplicate(true)
 	if not p.kit_decoys.is_empty():result["decoys"]=p.kit_decoys.duplicate(true)
 	if int(p.role)==5 and float(h.get("stage",0.))>0.:
@@ -810,7 +815,7 @@ func _attached_fx(p:Dictionary,id:int)->Dictionary:
 		var waves:Array=[]
 		for w in h.get("broadcast",[]):
 			if float(w.age)<0.:continue
-			waves.append({"anchor":int(w.get("anchor",-1)),"c":Vector2(w.c),"age":float(w.age),"face":float(w.face),"scan":Powers.form(p,3),"reach":Kits.reach(int(p.role),int(p.weapon))*1.6+12.*Powers.rank(p,14),"radius":Kits.radius(int(p.role),int(p.weapon))-16.+8.*Powers.rank(p,14),"duration":float(w.get("duration",.75)),"width":2.5*Powers.rank(p,15)})
+			waves.append({"anchor":int(w.get("anchor",-1)),"c":Vector2(w.c),"age":float(w.age),"face":float(w.face),"scan":Powers.form(p,3),"reach":Kits.reach(int(p.role),int(p.weapon))*1.6+12.*Powers.rank(p,14),"radius":Upgrades.radius(p,Kits.radius(int(p.role),int(p.weapon))+8.*Powers.rank(p,14))-16.,"duration":float(w.get("duration",.75)),"width":2.5*Powers.rank(p,15)})
 		result["radio"]=waves
 	if int(p.role)==3:
 		var crests:Array=[]
@@ -818,9 +823,9 @@ func _attached_fx(p:Dictionary,id:int)->Dictionary:
 			crests.append({"p":Vector2(w.p),"dir":Vector2(w.get("dir",Vector2.RIGHT)),"slot":int(w.get("slot",0)),"born":float(w.get("born",0.)),"width":Kits.radius(int(p.role),int(p.weapon))-24.+3.*Powers.rank(p,15)})
 		result["tide"]=crests
 	if int(p.role)==2 and float(h.get("left",0.))>0.:
-		result["gravity"]={"centers":h.wells.duplicate(),"phase":float(h.phase),"left":float(h.left),"radius":Kits.radius(int(p.role),int(p.weapon))+5.*Powers.rank(p,14),"duration":float(h.get("duration",2.))}
-	if int(p.role)==4 and float(h.get("contract",0.))>0. and mobs.has(int(h.get("victim",-1))):
-		result["curse"]={"p":mobs[int(h.victim)].p,"left":float(h.contract)}
+		result["gravity"]={"centers":h.wells.duplicate(),"phase":float(h.phase),"left":float(h.left),"radius":Upgrades.radius(p,Kits.radius(int(p.role),int(p.weapon))+5.*Powers.rank(p,14)),"duration":float(h.get("duration",2.))}
+	if int(p.role)==4:
+		result["aura"]={"radius":Upgrades.radius(p,Kits.radius(4,int(p.weapon))),"outer":Powers.form(p,1)}
 	if int(p.role)==7 and h.has("star_pending"):
 		var pending:Dictionary=h.star_pending
 		var d:=Vector2(pending.dir)
@@ -917,7 +922,7 @@ func frame() -> Dictionary:
 	return {"defeated":defeated,"upgrade_waiting":selection_pending(),"selection_pending":selection_pending(),"hero_fx":hero_fx.duplicate(true),"hazards":hs,"lobbers":lobbers,"elite_kills":elite_kills,"t":t,"tick":net_tick,"players":visible,"mobs":ms,"shots":ss,"gems":gs,"fx":fs,"lv":lv,"xp":xp,"threshold":threshold(),"kills":kills,"season":season(),"cues":sound_cues.duplicate()}
 
 func export_one(p:Dictionary)->Dictionary:
-	return {"ranks":p.ranks.duplicate(),"hp":p.hp,"maxhp":p.maxhp,"down":p.down,"role":p.role,"autoup":p.autoup,"pending":p.pending,"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"upgrade_version":2,"migration_credits":p.migration_credits,"retired_ranks":p.retired_ranks.duplicate(true),"kit_version":1,"pos":p.p,"weapon":p.weapon,"form":p.form,"form_mask":p.form_mask}
+	return {"ranks":p.ranks.duplicate(),"hp":p.hp,"maxhp":p.maxhp,"down":p.down,"role":p.role,"autoup":p.autoup,"pending":p.pending,"cards":p.cards.duplicate(),"card_rarity":p.card_rarity.duplicate(),"offer_seq":p.offer_seq,"upgrade_version":3,"migration_credits":p.migration_credits,"retired_ranks":p.retired_ranks.duplicate(true),"kit_version":1,"pos":p.p,"weapon":p.weapon,"form":p.form,"form_mask":p.form_mask}
 
 func restore_one(id:int,data:Dictionary)->void:
 	var p=players[id]
@@ -953,7 +958,7 @@ func restore_one(id:int,data:Dictionary)->void:
 	var rarity_keep:Array=[]
 	for i in p.cards.size():
 		var card:int=int(p.cards[i])
-		if card>=0 and card<Upgrades.TRAIT_START and card!=Upgrades.TRANSFORM and not legal.has(card) and Upgrades.eligible(card,p) and Upgrades.grant(card,int(p.role),int(p.ranks[card]),int(p.card_rarity[i]))>0 and (int(p.migration_credits)==0 or int(p.card_rarity[i])==0):
+		if card>=0 and not Upgrades.is_trait(card) and card!=Upgrades.TRANSFORM and not legal.has(card) and Upgrades.eligible(card,p) and Upgrades.grant(card,int(p.role),int(p.ranks[card]),int(p.card_rarity[i]))>0 and (int(p.migration_credits)==0 or int(p.card_rarity[i])==0):
 			legal.append(card);rarity_keep.append(int(p.card_rarity[i]))
 	if legal.size()!=p.cards.size():
 		p.cards=legal;p.card_rarity=rarity_keep;p.offer_seq=int(p.offer_seq)+1
@@ -962,6 +967,10 @@ func restore_one(id:int,data:Dictionary)->void:
 	# Old v2 slots have no down field and retain the original heal-on-load
 	# behaviour. A downed R5 teammate still needs rescue on reconnection.
 	p.down=clampf(float(data.get("down",0.)),0.,RESCUE_TIME)
+	var hp_target:=Upgrades.max_health(int(p.role),p.ranks,lv)
+	if hp_target>float(p.maxhp):
+		if p.down<=0.:p.hp+=hp_target-float(p.maxhp)
+		p.maxhp=hp_target
 	p.hp=0. if p.down>0 else clampf(float(p.hp),.000001 if data.has("down") else 12.,float(p.maxhp))
 	p.clip=Kits.clip(int(p.role),int(p.weapon))
 	p.reloading=0.0

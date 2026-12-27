@@ -246,6 +246,10 @@ func _reconcile() -> void:
         _phase = "inventory"
         _deadline = 0
         _seconds = 0
+    elif _phase == "paused" and (not multiplayer.has_multiplayer_peer() or multiplayer.get_peers().is_empty()):
+        _phase = "live"
+        _deadline = 0
+        _seconds = 0
     elif _phase == "paused":
         _phase = "countdown"
         _deadline = Time.get_ticks_msec() + RESUME_MS

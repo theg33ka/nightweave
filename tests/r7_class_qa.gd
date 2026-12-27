@@ -45,7 +45,7 @@ func migration()->bool:
 	var s=arena(0);s.lv=10;var p:Dictionary=s.players[1];var old:Dictionary=s.export_one(p)
 	old.upgrade_version=1;old.ranks.resize(27);old.ranks[1]=3;old.ranks[2]=2;old.ranks[17]=2;old.ranks[7]=3;old.maxhp=108.;old.pending=1;old.cards=[1,0,14];old.card_rarity=[2,2,1];old.offer_seq=9;old.erase("migration_credits");old.erase("retired_ranks")
 	s.restore_one(1,old)
-	check(p.ranks.size()==U.COUNT and p.ranks[1]==0 and p.ranks[2]==0 and p.ranks[17]==2 and p.ranks[7]==3 and p.maxhp==108.,"R6 incompatible actives retired while compatible earned ranks/HP preserved")
+	check(p.ranks.size()==U.COUNT and p.ranks[1]==0 and p.ranks[2]==0 and p.ranks[17]==2 and p.ranks[7]==3 and p.maxhp==108.+U.level_hp(10),"R6 incompatible actives retired while compatible earned ranks/HP preserved")
 	check(p.migration_credits==5 and p.pending==6 and p.retired_ranks.get(1)==3 and p.retired_ranks.get(2)==2,"all retired exact rank points become explicit reallocation credits")
 	var serial:=int(p.offer_seq);var card:=int(p.cards[0]);var before:=int(p.ranks[card]);s.choose(1,card,serial)
 	check(p.ranks[card]==before+1 and p.migration_credits==4 and p.pending==5,"one refunded point gives exactly one rank, no rarity exploit or loss")

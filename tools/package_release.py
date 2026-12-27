@@ -38,7 +38,7 @@ def run(cmd, limit=180):
     return output
 
 
-def build(editor, output, tag):
+def build(editor, output, tag, wix=None):
     editor = editor.resolve(strict=True)
     if "4.8.stable.official.6b1d9928d" not in run([editor, "--version"]):
         raise ValueError("Use official Godot 4.8-stable")
@@ -49,7 +49,7 @@ def build(editor, output, tag):
     payload.mkdir()
     prefix = [editor, "--headless", "--path", ROOT]
     run(prefix + ["--import"], 600)
-    for script in ("release_updates_qa.gd", "encounter_rules_qa.gd", "r7_class_qa.gd", "r7_gameplay_qa.gd", "r8_identity_qa.gd", "r9_qa.gd", "r9_description_qa.gd", "sfx_r5_qa.gd"):
+    for script in ("release_updates_qa.gd", "encounter_rules_qa.gd", "r7_class_qa.gd", "r7_gameplay_qa.gd", "r8_identity_qa.gd", "r9_qa.gd", "r9_description_qa.gd", "r10_qa.gd", "sfx_r5_qa.gd"):
         run(prefix + ["--script", f"res://tests/{script}"])
     exe = payload / GAME_EXE
     run(prefix + ["--export-release", "Windows Desktop", exe], 600)
@@ -92,6 +92,12 @@ def build(editor, output, tag):
         if "NIGHTWEAVE_BOOTSTRAP_START " + tag[1:] not in result:
             raise RuntimeError("Portable bootstrap did not start game")
     versioned_pack.with_suffix(".pck.sha256").write_text(f"{digest}  {versioned_pack.name}\n", encoding="ascii")
+    if wix:
+        installer = output / f"Nightweave-{tag}-Setup.msi"
+        run([wix, "build", ROOT/"tools/installer/Nightweave.wxs", "-arch", "x64",
+             "-ext", "WixToolset.UI.wixext", "-d", "Version="+tag[1:], "-d", f"Payload={portable}", "-d", f"Root={ROOT}", "-o", installer], 300)
+        if installer.read_bytes()[:8] != bytes.fromhex("d0cf11e0a1b11ae1"): raise RuntimeError("Not a Windows Installer database")
+        installer.with_suffix(".msi.sha256").write_text(f"{hashlib.sha256(installer.read_bytes()).hexdigest()}  {installer.name}\n", encoding="ascii")
     assets = [(portable / GAME_EXE, GAME_EXE), (bootstrap, bootstrap.name),
               (versioned_pack, versioned_pack.name), (ROOT / "README.md", "README_RU.txt"),
               (ROOT / "docs/HEROES_RU.md", "HEROES_RU.md"),
@@ -118,6 +124,7 @@ if __name__ == "__main__":
     parser.add_argument("--editor", type=pathlib.Path)
     parser.add_argument("--output", type=pathlib.Path)
     parser.add_argument("--tag")
+    parser.add_argument("--wix", type=pathlib.Path)
     args = parser.parse_args()
     version = release_tag()
     if args.tag and args.tag != version: sys.exit("Tag and game version differ")
@@ -126,4 +133,4 @@ if __name__ == "__main__":
     elif args.editor is None or args.output is None:
         parser.error("--editor and --output are required")
     else:
-        build(args.editor, args.output.resolve(), version)
+        build(args.editor, args.output.resolve(), version, args.wix)

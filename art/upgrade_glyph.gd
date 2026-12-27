@@ -100,6 +100,11 @@ func _draw()->void:
 			draw_line(c+offset-Vector2(0,7),c+offset+Vector2(0,7),ink,2.6,true)
 		return
 	match kind:
+		43:
+			for rr in [8.,16.,24.]:ring(c,rr,ink if rr==24. else pale)
+			for j in 4:
+				var d:=Vector2.from_angle(float(j)*TAU/4.)
+				draw_line(c+d*13.,c+d*26.,ink,2.4,true)
 		0:
 			for y in [-9,9]:path(c,[Vector2(-21,y),Vector2(6,y),Vector2(16,y-7),Vector2(23,y),Vector2(16,y+7)],ink,2.8)
 		1:

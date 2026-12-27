@@ -3,7 +3,8 @@ extends RefCounted
 const WEIGHTS:=[60,28,10,2]
 const RARITY_NAMES:=["Обычное","Редкое","Эпическое","Легендарное"]
 const RARITY_COLORS:=[Color("#a3e6da"),Color("#7faafa"),Color("#d49aff"),Color("#f9ce79")]
-const COUNT:=43
+const COUNT:=44
+const RADIUS_CARD:=43
 const TRAIT_START:=27
 const TRANSFORM:=26
 const PERSONAL_START:=14
@@ -29,7 +30,7 @@ const PERSONAL:=[
 	[["Дальний маршрут","Радиус поиска первой цели цепи Рин: +12 за ранг."],["Перекрёсток","Дальность скачков ледяной цепи: +9 за ранг."]],
 	[["Глубина орбиты","Радиус притяжения гравитационного колодца Мары: +5 за ранг."],["Долгая орбита","Длительность колодца: +0,10 с за ранг."]],
 	[["Быстрый прилив","Скорость волны Тэйры: +35 за ранг."],["Гребень","Ширина зоны попадания волны: +3 за ранг."]],
-	[["Долгая клятва","Первая метка Эссы держится на 0,13 с дольше за ранг."],["Чернильная печать","Проклятие наносит урон чаще: интервал сокращается на 0,02 с за ранг."]],
+	[["Сила проклятия","Аура Эссы наносит на 4,5% больше базового урона за ранг."],["Чернильная печать","Интервал импульсов ауры уменьшается на 2,5% за ранг."]],
 	[["Сцена теней","Радиус приманки Сайи: +9 за ранг."],["Бурные аплодисменты","Радиус взрыва иллюзии: +5 за ранг."]],
 	[["Дальний эфир","Радиус звуковой волны Люмы: +8; дальность скана +12 за ранг."],["Широкая частота","С каждым рангом расширяется зона, в которой волна или сканирующий луч задевает врагов."]],
 	[["Дальний космос","Дальность луча и поиска цели Веги: +25 за ранг."],["Полярный разрез","Луч задевает врагов ещё на 2 ед. по обе стороны от линии за каждый ранг."]]
@@ -58,10 +59,10 @@ const EXTRA:=[
 ]
 # Shared passives never grant another hero's active attack. Old IDs remain
 # stable; each heroine owns a small active pool and two new linked traits.
-const SHARED_PASSIVE:=[0,5,6,7,12,13,19,20,24]
+const SHARED_PASSIVE:=[0,5,6,7,12,13,19,20,24,RADIUS_CARD]
 const CLASS_ACTIVE:=[
-	[17,18,21],[4,8,16,17],[1,3,10,18],[2,4,23,25],
-	[8,9,21,25],[1,10,17,22,25],[2,8,11,23],[3,4,9,16,22]
+	[17,18,21],[2,8,17,23],[2,18,21,23],[2,17,23,25],
+	[2,8,21,25],[2,17,21,25],[2,8,11,23],[3,4,9,16,22]
 ]
 const TRAITS:=[
 	["Крепость щита","Когда щит Нэмы срабатывает, на его месте остаётся бастион. Он отталкивает врагов."],
@@ -81,10 +82,22 @@ const TRAITS:=[
 	["Отложенный свет","Попадание издалека намечает линию. Через миг по ней бьёт звёздный луч Веги."],
 	["Перекрестие звёзд","В конце звёздного луча вспыхивает второй, поперёк первого."]
 ]
+static func is_trait(card:int)->bool:return card>=TRAIT_START and card<RADIUS_CARD
+# The old per-ability circular radius cards are refunded into ordinary
+# reallocatable ranks. Reach and half-width of directional attacks stay separate.
+static func retired_radius(card:int,role:int)->bool:
+	return (card==14 and role in [0,2,5,6]) or (card==15 and role==5)
+static func radius_scale(r:Array)->float:return 1.+.06*mini(10,rnk(r,RADIUS_CARD))
+static func radius(p:Dictionary,base:float)->float:return base*radius_scale(p.get("ranks",[]))
+static func level_hp(level:int)->float:return 2.*maxi(0,level-1)
+static func max_health(role:int,r:Array,level:int)->float:
+	return float(H.HEROES[clampi(role,0,7)].hp)+8.*rnk(r,7)+level_hp(level)
 static func allowed_for(card:int,role:int)->bool:
 	if card<0 or card>=COUNT:return false
 	role=clampi(role,0,7)
-	if card>=TRAIT_START:return int((card-TRAIT_START)/2)==role
+	if card==RADIUS_CARD:return true
+	if retired_radius(card,role):return false
+	if is_trait(card):return int((card-TRAIT_START)/2)==role
 	return SHARED_PASSIVE.has(card) or card in [14,15,TRANSFORM] or CLASS_ACTIVE[role].has(card)
 static func available_cards(role:int)->Array:
 	var result:Array=[]
@@ -97,19 +110,22 @@ static func class_tag(card:int,role:int)->String:
 	if card in [14,15]:return "personal"
 	return "class"
 static func is_personal(card:int)->bool:
-	return card==14 or card==15 or card==TRANSFORM or card>=TRAIT_START
+	return card==14 or card==15 or card==TRANSFORM or is_trait(card)
 static func title(card:int,role:int)->String:
-	if card>=TRAIT_START and card<COUNT:return str(TRAITS[card-TRAIT_START][0])
+	if card==RADIUS_CARD:return "Расширение области"
+	if is_trait(card):return str(TRAITS[card-TRAIT_START][0])
 	if card==TRANSFORM:return str(LEGENDARY[role][0])
 	if is_personal(card):return str(PERSONAL[role][card-PERSONAL_START][0])
 	return str(COMMON[card][0]) if card<PERSONAL_START else str(EXTRA[card-16][0])
 static func description(card:int,role:int)->String:
-	if card>=TRAIT_START and card<COUNT:return str(TRAITS[card-TRAIT_START][1])
+	if card==RADIUS_CARD:return "Каждый ранг увеличивает все круговые радиусы нанесения урона, привлечения, лечения и контроля на 6% от базовых. Не влияет на дальность прямых лучей и скорость."
+	if is_trait(card):return str(TRAITS[card-TRAIT_START][1])
 	if card==TRANSFORM:return str(LEGENDARY[role][1])
 	if is_personal(card):return str(PERSONAL[role][card-PERSONAL_START][1])
 	return str(COMMON[card][1]) if card<PERSONAL_START else str(EXTRA[card-16][1])
 static func cap(card:int,role:int)->int:
-	if card>=TRAIT_START:return 5 if (card-TRAIT_START)%2==0 else 3
+	if card==RADIUS_CARD:return 10
+	if is_trait(card):return 5 if (card-TRAIT_START)%2==0 else 3
 	if card==TRANSFORM:return 1
 	if card==13:return 20
 	if card==7:return 12
@@ -163,7 +179,7 @@ static func eligible(card:int,p:Dictionary)->bool:
 	var r:Array=p.get("ranks",[])
 	var role:int=int(p.get("role",0))
 	if not allowed_for(card,role) or rnk(r,card)>=cap(card,role):return false
-	if card>=TRAIT_START and (card-TRAIT_START)%2==1 and rnk(r,card-1)<=0:return false
+	if is_trait(card) and (card-TRAIT_START)%2==1 and rnk(r,card-1)<=0:return false
 	# No lifeless healing card before any known homing source. Existing
 	# owners may still strengthen a migrated R5 rank and grow the relevant branch.
 	if card==10 and rnk(r,10)==0 and rnk(r,1)==0 and rnk(r,22)==0 and K.projectile(role,int(p.get("weapon",0)))!=1:return false
@@ -203,7 +219,7 @@ static func signature_cycle(role:int,weapon:int,form_mask:int,r:Array)->float:
 	match role:
 		2:minimum=K.duration(role,weapon)+.10*rnk(r,15)+.20
 		3:minimum=K.reach(role,weapon)*2./maxf(1.,[450.,560.,390.][weapon]+35.*rnk(r,14))+.10
-		4:minimum=K.duration(role,weapon)+.13*rnk(r,14)+.10
+		4:cycle/=1.+.025*rnk(r,15);minimum=.48
 		5:minimum=K.duration(role,weapon)+.12
 		6:minimum=(1.1 if form_mask&4 else K.duration(role,weapon))+(.24 if form_mask&1 else 0.)+.10
 		7:minimum=K.duration(role,weapon)+.20
@@ -235,17 +251,18 @@ static func build_stats(p:Dictionary,level:int=1)->Dictionary:
 	var form_mask:int=int(p.get("form_mask",0))
 	var base:=signature_strength(level,r)
 	var mode:=K.mode_for(role,weapon)
-	var factor:float=[1.32,1.15,.17,1.12,.94,2.2,1.50,2.65][role]
-	var event:Dictionary={"damage":base*K.power(role,weapon)*factor,"count":1,"label":["за волну","по первой цели","за тик колодца","за проход","за тик метки","за взрыв","за кольцо","за луч"][role],"count_label":"удар"}
-	var base_event:Dictionary={"damage":signature_strength(1,[])*K.power(role,weapon)*factor,"count":1}
-	var level_event:Dictionary={"damage":signature_strength(level,[])*K.power(role,weapon)*factor}
+	var factor:float=[1.32,1.15,.17,1.12,1.+.045*rnk(r,14),2.2,1.50,2.65][role]
+	var event:Dictionary={"damage":base*K.power(role,weapon)*factor,"count":1,"label":["за волну","по первой цели","за тик колодца","за проход","за импульс ауры","за взрыв","за кольцо","за луч"][role],"count_label":"удар"}
+	var base_factor:float=1. if role==4 else factor
+	var base_event:Dictionary={"damage":signature_strength(1,[])*K.power(role,weapon)*base_factor,"count":1}
+	var level_event:Dictionary={"damage":signature_strength(level,[])*K.power(role,weapon)*base_factor}
 	var normal_damage:=float(event.damage)
 	var baseline:=float(base_event.damage)
 	# Sum only the deterministic emitted events; a chain, curse or area
 	# may hit more/less targets, so this is not promised actual DPS.
 	var nominal_total:=normal_damage*int(event.count) if mode!="duet" else normal_damage+float(event.secondary_damage)
 	var baseline_total:=baseline*int(base_event.count) if mode!="duet" else baseline+float(base_event.secondary_damage)
-	var maxhp:=float(p.get("maxhp",float(H.HEROES[role].hp)+8.*rnk(r,7)))
+	var maxhp:=float(p.get("maxhp",max_health(role,r,level)))
 	var hp:=float(p.get("hp",maxhp))
 	var condition:float=12.*rnk(r,24) if hp<maxhp*.35 else 0.
 	var reach:=K.reach(role,weapon)
@@ -258,7 +275,8 @@ static func build_stats(p:Dictionary,level:int=1)->Dictionary:
 			radii["signature"]=K.radius(role,weapon)+5.*rnk(r,14)
 			if form_mask&2:radii["signature_secondary"]=K.radius(role,weapon)+12.+5.*rnk(r,14)
 		4:
-			if form_mask&4:radii["signature_secondary"]=57.
+			radii["signature"]=K.radius(role,weapon)
+			if form_mask&1:radii["signature_secondary"]=K.radius(role,weapon)+35.
 		5:radii["signature"]=K.radius(role,weapon)+5.*rnk(r,15)
 		6:
 			if not form_mask&4:radii["signature"]=K.radius(role,weapon)+8.*rnk(r,14)
@@ -272,11 +290,15 @@ static func build_stats(p:Dictionary,level:int=1)->Dictionary:
 	if rnk(r,23)>0:radii["movement_pulse"]=68.+5.*rnk(r,23)
 	if rnk(r,25)>0:radii["mine"]=48.+4.*rnk(r,25)
 	if linked(r,2):radii["movement_link_pickup"]=180.
+	for key in radii.keys():
+		if key not in ["pickup"]:radii[key]=radius(p,float(radii[key]))
 	var details:Array[String]=[]
 	for card in [14,15]:
+		if not allowed_for(card,role):continue
 		var metric:=personal_metric(role,card,rnk(r,card),form_mask,rnk(r,26)>0,weapon)
 		details.append("%s: %s%s"%[str(metric[0]),str(snappedf(float(metric[1]),.01)),str(metric[2])])
-	return {"base_damage":base,"attack_damage":normal_damage,"base_kit_damage":baseline,"damage_bonus_pct":100.*(normal_damage/baseline-1.),"damage_bonus_rank_pct":100.*(normal_damage/float(level_event.damage)-1.),"attack_nominal_total":nominal_total,"damage_total_bonus_pct":100.*(nominal_total/baseline_total-1.),"conditional_damage_bonus_pct":condition,"damage_with_condition":normal_damage*(1.+condition*.01),"secondary_damage":float(event.get("secondary_damage",0.)),"attack_damage_label":event.label,"attack_count":event.count,"attack_count_label":event.count_label,"attack_mode":mode,"attack_interval":signature_cycle(role,weapon,form_mask,r),"reload":signature_cycle(role,weapon,form_mask,r),"charges":K.clip(role,weapon),"reach":reach,"effect_reach":effect_reach,"speed":hero_speed(role,r),"speed_bonus_pct":100.*(hero_speed(role,r)/float(H.HEROES[role].speed)-1.),"magnet":pickup_radius(role,r),"hp":hp,"maxhp":maxhp,"regen":regen(r),"crit":minf(.35,.07*rnk(r,19)),"crit_multiplier":1.7,"signature_strength":signature_strength(level,r)*K.power(role,weapon),"signature_bonus_pct":100.*(signature_strength(level,r)/signature_strength(1,[])-1.),"signature_cd":signature_cycle(role,weapon,form_mask,r),"signature_details":details,"radii":radii,"ability_name":H.ability_name(role),"ability_description":signature_description(p,level),"weapon_name":K.name_for(role,weapon),"active_synergies":synergies(p)}
+	details.append("Все круговые радиусы: +%.0f%%"%(100.*(radius_scale(r)-1.)))
+	return {"base_damage":base,"attack_damage":normal_damage,"base_kit_damage":baseline,"damage_bonus_pct":100.*(normal_damage/baseline-1.),"damage_bonus_rank_pct":100.*(normal_damage/float(level_event.damage)-1.),"attack_nominal_total":nominal_total,"damage_total_bonus_pct":100.*(nominal_total/baseline_total-1.),"conditional_damage_bonus_pct":condition,"damage_with_condition":normal_damage*(1.+condition*.01),"secondary_damage":float(event.get("secondary_damage",0.)),"attack_damage_label":event.label,"attack_count":event.count,"attack_count_label":event.count_label,"attack_mode":mode,"attack_interval":signature_cycle(role,weapon,form_mask,r),"reload":signature_cycle(role,weapon,form_mask,r),"charges":K.clip(role,weapon),"reach":reach,"effect_reach":effect_reach,"speed":hero_speed(role,r),"speed_bonus_pct":100.*(hero_speed(role,r)/float(H.HEROES[role].speed)-1.),"magnet":pickup_radius(role,r),"hp":hp,"maxhp":maxhp,"regen":regen(r),"crit":minf(.35,.07*rnk(r,19)),"crit_multiplier":1.7,"radius_bonus_pct":100.*(radius_scale(r)-1.),"signature_strength":signature_strength(level,r)*K.power(role,weapon),"signature_bonus_pct":100.*(signature_strength(level,r)/signature_strength(1,[])-1.),"signature_cd":signature_cycle(role,weapon,form_mask,r),"signature_details":details,"radii":radii,"ability_name":H.ability_name(role),"ability_description":signature_description(p,level),"weapon_name":K.name_for(role,weapon),"active_synergies":synergies(p)}
 
 static func pair(a:float,b:float,suffix:String="",places:int=1)->String:
 	var f: String="%.2f" if places==2 else ("%.0f" if places==0 else "%.1f")
@@ -284,14 +306,15 @@ static func pair(a:float,b:float,suffix:String="",places:int=1)->String:
 # Main card label says what the upgrade does. The original evocative title
 # remains for flavor/search/save compatibility.
 static func readable_name(card:int,role:int)->String:
-	if card>=TRANSFORM and card<COUNT:return title(card,role) if card==TRANSFORM else ["Бастион после щита","Лечение в бастионе","Ледяной луч к Рин","Заморозка ледяным лучом","Колодец в точке попадания","Взрыв колодца и сбор опыта","Водяной след на бегу","Остановка водяным следом","Терновый шип за убийство","Вторая ветвь с захватом","Лисья приманка на бегу","Подмена при ударе","Волна между попаданиями","Лечение парой нот","Луч за дальнее попадание","Поперечный звёздный луч"][card-TRAIT_START]
+	if card==RADIUS_CARD:return "Радиус всех круговых эффектов"
+	if card>=TRANSFORM and card<RADIUS_CARD:return title(card,role) if card==TRANSFORM else ["Бастион после щита","Лечение в бастионе","Ледяной луч к Рин","Заморозка ледяным лучом","Колодец в точке попадания","Взрыв колодца и сбор опыта","Водяной след на бегу","Остановка водяным следом","Терновый шип за убийство","Вторая ветвь с захватом","Лисья приманка на бегу","Подмена при ударе","Волна между попаданиями","Лечение парой нот","Луч за дальнее попадание","Поперечный звёздный луч"][card-TRAIT_START]
 	if card==14 or card==15:
 		return [
 			["Радиус щита","Отбрасывание щита"],
 			["Дальность поиска цепи","Дальность скачка цепи"],
 			["Радиус колодца","Длительность колодца"],
 			["Скорость волны","Ширина волны"],
-			["Длительность проклятия","Частота проклятия"],
+			["Сила ауры","Частота ауры"],
 			["Радиус приманки","Радиус взрыва иллюзии"],
 			["Дальность звуковой волны","Ширина звуковой волны"],
 			["Дальность звёздного луча","Ширина звёздного луча"]
@@ -333,15 +356,15 @@ static func signature_description(p:Dictionary,level:int=1)->String:
 	var reach:=K.reach(role,arm);var radius:=K.radius(role,arm);var duration:=K.duration(role,arm)
 	var body:=""
 	match role:
-		0:body="Нэма выпускает волну вокруг себя: %.1f урона всем врагам в радиусе %.0f ед. и отбрасывание. Отдельный щит блокирует один удар и взрывается; восстанавливается за %.2f с."%[strength*1.32,radius+6.*a,5.8/signature_frequency(r)]
+		0:body="Нэма выпускает волну вокруг себя: %.1f урона всем врагам в радиусе %.0f ед. и отбрасывание. Отдельный щит блокирует один удар и взрывается; восстанавливается за %.2f с."%[strength*1.32,radius_scale(r)*(radius+6.*a),5.8/signature_frequency(r)]
 		1:body="Рин поражает первую цель в пределах %.0f ед. на %.1f урона. Цепь скачет ещё по %d врагам в радиусе %.0f ед. от предыдущей цели, нанося по %.1f урона."%[reach+12.*a,strength*1.15,[2,1,3][arm],radius+9.*b,strength*.76]
-		2:body="Мара создаёт у цели в пределах %.0f ед. колодец радиусом %.0f ед. на %.2f с. При появлении наносит %.1f урона, затем стягивает врагов и бьёт по %.1f каждые 0,20 с."%[reach,radius+5.*a,duration+.1*b,strength*(.48 if form_mask&4 else .92),strength*.17]
+		2:body="Мара создаёт у цели в пределах %.0f ед. колодец радиусом %.0f ед. на %.2f с. При появлении наносит %.1f урона, затем стягивает врагов и бьёт по %.1f каждые 0,20 с."%[reach,radius_scale(r)*(radius+5.*a),duration+.1*b,strength*(.48 if form_mask&4 else .92),strength*.17]
 		3:body="Тэйра пускает волну на %.0f ед. и возвращает её к себе. Скорость %.0f ед./с, зона попадания ±%.0f ед. Урон при движении вперёд %.1f, на обратном пути %.1f. Одного врага задевает один раз за проход."%[reach,[450.,560.,390.][arm]+35.*a,radius+3.*b,strength*1.12*(.72 if form_mask&1 else 1.),strength*.93*(.72 if form_mask&1 else 1.)]
-		4:body="Эсса проклинает врага в пределах %.0f ед. на %.2f с. Проклятие наносит %.1f урона каждые %.2f с, пока цель жива."%[reach,duration+.13*a,strength*.94,maxf(.22,[.42,.30,.48][arm]-.02*b)]
-		5:body="Сайя создаёт двойника перед собой (45–125 ед.). Он %.2f с отвлекает обычных врагов в радиусе %.0f ед., затем взрывается: %.1f урона в радиусе %.0f ед. Элиты не идут на приманку."%[duration,148.+9.*a,strength*2.2,radius+5.*b]
+		4:body="Эсса окружена терновой аурой радиусом %.0f ед. Каждый импульс наносит %.1f урона всем врагам в круге. Эффект следует за Эссой, не требует выбора цели."%[radius_scale(r)*radius,strength*(1.+.045*a)]
+		5:body="Сайя создаёт двойника перед собой (45–125 ед.). Он %.2f с отвлекает обычных врагов в радиусе %.0f ед., затем взрывается: %.1f урона в радиусе %.0f ед. Элиты не идут на приманку."%[duration,radius_scale(r)*(148.+9.*a),strength*2.2,radius_scale(r)*(radius+5.*b)]
 		6:
 			if form_mask&4:body="Люма за 1,10 с проводит сканирующим лучом по сектору. Дальность %.0f ед., полуширина %.1f ед., %.1f урона каждому задетому врагу один раз."%[reach*1.6+12.*a,17.+2.5*b,strength*1.5]
-			else:body="Люма выпускает расширяющееся от себя кольцо на %.2f с. Волна движется вместе с ней, достигает %.0f ед. и наносит %.1f урона каждому врагу однажды за проход."%[duration,radius+8.*a,strength*1.5]
+			else:body="Люма выпускает расширяющееся от себя кольцо на %.2f с. Волна движется вместе с ней, достигает %.0f ед. и наносит %.1f урона каждому врагу однажды за проход."%[duration,radius_scale(r)*(radius+8.*a),strength*1.5]
 		7:body="Вега заряжает выстрел %.2f с и выпускает звёздный луч длиной %.0f ед. Луч задевает всех врагов в пределах ±%.0f ед. от линии, нанося каждому %.1f урона."%[duration,reach+25.*a,radius+2.*b,strength*2.65]
 	body+=" Минимальный интервал применения: %.2f с."%cd
 	for i in 3:
@@ -353,10 +376,11 @@ static func mechanic(card:int,role:int,rank:int,p:Dictionary={},level:int=1)->St
 	while r.size()<COUNT:r.append(0)
 	var n:=maxi(1,rank);r[card]=n
 	var power:=primary_power(level,r);var pace:=cadence(r)
+	var scale:=radius_scale(r)
 	match card:
 		1:return "Не чаще раза в %.2f с выпускает %d самонаводящихся снаряда по %.1f базового урона каждый."%[1.6/pace,mini(3,n),power*.85+2.*n]
-		2:return "Каждые %.2f с выпускает круговой импульс: %.1f урона всем врагам в радиусе %.0f ед. Требуется доступная цель при автоатаке."%[3./pace,power+2.*n,115.+minf(125.,9.*n)]
-		3:return "Раз в %.2f с выпускает звезду: %.1f урона при попадании, затем взрыв радиусом 92 ед. на %.1f урона."%[2.4/pace,power+3.*n,(power+3.*n)*.75]
+		2:return "Каждые %.2f с выпускает круговой импульс: %.1f урона всем врагам в радиусе %.0f ед. Требуется доступная цель при автоатаке."%[3./pace,power+2.*n,(115.+minf(125.,9.*n))*scale]
+		3:return "Раз в %.2f с выпускает звезду: %.1f урона при попадании, затем взрыв радиусом %.0f ед. на %.1f урона."%[2.4/pace,power+3.*n,92.*scale,(power+3.*n)*.75]
 		4:return "Раз в %.2f с выпускает пронзающий снаряд на %.1f урона за попадание. Он проходит через врагов."%[1.8/pace,power+3.*n]
 		8:return "При попадании невзрывной атакой с шансом %.1f%% возникает разряд по другому врагу ближе 95 ед. Урон: %.0f%% от попадания."%[(.18+.28*(1.-exp(-.15*n)))*100.,(.52+.08*n)*100.]
 		9:return "Каждая 4-я основная атака выпускает дополнительный пробивающий снаряд на %.1f базового урона."%(power*(1.35+.095*n))
@@ -364,23 +388,23 @@ static func mechanic(card:int,role:int,rank:int,p:Dictionary={},level:int=1)->St
 		11:return "Раз в %.2f с все осколки опыта летят к героиням. При сборе Люма выпускает импульс: %.1f урона в радиусе 96 ед."%[maxf(5.,14./(1.+n*.17)),7.+3.*n]
 		16:return "Каждая %d-я основная атака выпускает 3 дополнительных снаряда веером, каждый наносит %.1f базового урона."%[maxi(2,5-n),power*.58]
 		17:return "При получении урона мгновенно перемещается на %.0f ед. от источника удара. Защита минимум 0,85 с. Внутренний откат %.1f с."%[50.+25.*n,8.-.6*n]
-		18:return "%d клинка вращаются на расстоянии 54 ед. от героини. Каждый задевает врагов в радиусе 22 ед., наносит %.1f урона; проверка раз в 0,22 с."%[mini(3,n),power*(.32+.08*n)]
+		18:return "%d клинка вращаются на расстоянии %.0f ед. от героини. Каждый задевает врагов в радиусе %.0f ед., наносит %.1f урона; проверка раз в 0,22 с."%[mini(3,n),54.*scale,22.*scale,power*(.32+.08*n)]
 		20:return "При добивании врага основной атакой или снарядом восстанавливает %.2f здоровья. Срабатывает не чаще раза в 1,05 с."%kill_heal(n)
-		21:return "При добивании врага от него расходится волна: %.0f%% урона добивающего удара в радиусе %.0f ед. Внутренний откат 0,65 с."%[(.40+.10*n)*100.,43.+5.*n+(18. if linked(r,4) else 0.)]
+		21:return "При добивании врага от него расходится волна: %.0f%% урона добивающего удара в радиусе %.0f ед. Внутренний откат 0,65 с."%[(.40+.10*n)*100.,(43.+5.*n+(18. if linked(r,4) else 0.))*scale]
 		22:return "Каждая %d-я основная атака дополнительно выпускает самонаводящийся снаряд, наносящий %.1f базового урона."%[maxi(3,6-n),power*.78]
-		23:return "Каждые пройденные 240 ед. от героини расходится ударная волна: %.1f урона всем врагам в радиусе %.0f ед."%[power*(.55+.10*n),68.+5.*n]
-		25:return "Во время движения оставляет взрывной заряд не чаще раза в 3,60 с. Через 0,75 с он взрывается: %.1f урона всем врагам в радиусе %.0f ед."%[power*(.65+.13*n),48.+4.*n]
-		27:return "Когда щит Нэмы блокирует удар, создаётся бастион на %.2f с. Каждые 0,40 с отталкивает и наносит %.1f урона врагам в радиусе %.0f ед."%[2.2+.22*n,power*(.10+.035*n),72.+8.*n]
+		23:return "Каждые пройденные 240 ед. от героини расходится ударная волна: %.1f урона всем врагам в радиусе %.0f ед."%[power*(.55+.10*n),(68.+5.*n)*scale]
+		25:return "Во время движения оставляет взрывной заряд не чаще раза в 3,60 с. Через 0,75 с он взрывается: %.1f урона всем врагам в радиусе %.0f ед."%[power*(.65+.13*n),(48.+4.*n)*scale]
+		27:return "Когда щит Нэмы блокирует удар, создаётся бастион на %.2f с. Каждые 0,40 с отталкивает и наносит %.1f урона врагам в радиусе %.0f ед."%[2.2+.22*n,power*(.10+.035*n),(72.+8.*n)*scale]
 		28:return "Пока Нэма или союзница находится внутри бастиона, каждые 0,80 с восстанавливается %.2f здоровья."%(.4+.26*n)
 		29:return "При попадании Рин оставляет ледяную метку. Через 0,65 с от неё до Рин проходит луч на %.1f урона. Откат %.2f с."%[power*(.48+.12*n),3.7-.28*n]
 		30:return "Ледяной луч от метки Рин останавливает обычных врагов на %.2f с; элитам наносит урон без остановки."%(.28+.14*n)
-		31:return "При попадании Мара создаёт колодец радиусом %.0f ед. на %.2f с. Каждые 0,15 с притягивает врагов; откат %.2f с."%[78.+9.*n,1.7+.24*n,4.2-.25*n]
+		31:return "При попадании Мара создаёт колодец радиусом %.0f ед. на %.2f с. Каждые 0,15 с притягивает врагов; откат %.2f с."%[(78.+9.*n)*scale,1.7+.24*n,4.2-.25*n]
 		32:return "При исчезновении колодца Мары он притягивает осколки опыта в радиусе %.0f ед. и взрывается на %.1f урона в радиусе колодца."%[135.+20.*n,power*(.35+.14*n)]
 		33:return "Каждые пройденные 210 ед. Тэйра оставляет водяной след на 1 с. Враг, пересёкший его в пределах ±%.0f ед., получает %.1f урона один раз."%[18.+3.*n,power*(.46+.12*n)]
 		34:return "Первое касание водяного следа Тэйры останавливает обычного врага на %.2f с. Элиты не останавливаются."%(.26+.12*n)
 		35:return "При убийстве Эсса оставляет семя. Через 0,65 с оно выпускает шип к ближайшему врагу в радиусе %.0f ед.: %.1f урона. Откат 2,80 с."%[140.+15.*n,power*(.62+.16*n)]
 		36:return "После шипа семени Эссы появляется вторая ветка к цели в радиусе %.0f ед.: %.1f урона и остановка обычных врагов на %.2f с."%[115.+12.*n,power*(.30+.09*n),.36+.14*n]
-		37:return "Каждые пройденные 240 ед. Сайя оставляет лисью приманку на %.2f с (одну одновременно). Манит врагов в радиусе %.0f ед. При исчезновении лиса атакует ближайшего врага в радиусе 220 ед. на %.1f урона."%[1.45+.16*n,148.+9.*rnk(r,14),power*(.50+.13*n)]
+		37:return "Каждые пройденные 240 ед. Сайя оставляет лисью приманку на %.2f с (одну одновременно). Манит врагов в радиусе %.0f ед. При исчезновении лиса атакует ближайшего врага в радиусе %.0f ед. на %.1f урона."%[1.45+.16*n,(148.+9.*rnk(r,14))*scale,220.*scale,power*(.50+.13*n)]
 		38:return "При получении удара Сайя меняется местами с лисьей приманкой в пределах %.0f ед., предотвращает урон, приманка исчезает. Защита 0,70 с; откат %.2f с."%[130.+20.*n,10.-1.5*n]
 		39:return "Два попадания Люмы за 3 с на расстоянии 35–420 ед. друг от друга создают волну между точками: %.1f урона. Откат %.2f с."%[power*(.48+.13*n),3.7-.25*n]
 		40:return "При соединении нот Люма лечит союзницу в пределах 240 ед. на %.1f здоровья; если союзницы нет на ногах, себе на %.2f."%[.7+.4*n,(.7+.4*n)*.5]
@@ -399,7 +423,7 @@ static func presentation(card:int,role:int,rank:int,rarity:int,p:Dictionary={},l
 	var after:Array=r.duplicate()
 	after[card]=next
 	var label:=readable_name(card,role)
-	if card>=TRAIT_START:
+	if is_trait(card):
 		var branch:="Автоматически с уровня 9" if (card-TRAIT_START)%2==1 else "Автоматически с уровня 3"
 		var dnew:=("Нет → " if rank<=0 else "%d → %d: "%[rank,next])+trait_summary(card,next,p,level)
 		return {"name":label,"flavor":title(card,role),"category":"Классовое","effect":mechanic(card,role,next,p,level),"delta":dnew,"rank":rank,"after_rank":next,"grant":amount,"cap":cap(card,role),"uncapped":false,"evolution":branch,"synergy":branch}
@@ -409,12 +433,14 @@ static func presentation(card:int,role:int,rank:int,rarity:int,p:Dictionary={},l
 	var evolution:String=""
 	var before_power:=primary_power(level,r)
 	var after_power:=primary_power(level,after)
+	var rs:=radius_scale(r);var ars:=radius_scale(after)
 	var before_cd:=signature_cycle(role,int(p.get("weapon",0)),int(p.get("form_mask",0)),r)
 	var after_cd:=signature_cycle(role,int(p.get("weapon",0)),int(p.get("form_mask",0)),after)
 	match card:
+		RADIUS_CARD:cat="Область";d="Все круговые радиусы +"+pair(100.*(radius_scale(r)-1.),100.*(radius_scale(after)-1.),"%",0)
 		0:d="Сила способности "+pair(signature_strength(level,r),signature_strength(level,after))+"; доп. атаки "+pair(before_power,after_power)
 		1:d="Снаряды: %d → %d; бонус к урону %d → %d."%[mini(3,rank),mini(3,next),2*rank,2*next]
-		2:d="Радиус "+pair(115.+minf(125.,9.*rank),115.+minf(125.,9.*next),"",0)+"; урон "+pair(before_power+2.*rank,after_power+2.*next)
+		2:d="Радиус "+pair((115.+minf(125.,9.*rank))*rs,(115.+minf(125.,9.*next))*ars,"",0)+"; урон "+pair(before_power+2.*rank,after_power+2.*next)
 		3,4:d="Урон "+pair(before_power+3.*rank,after_power+3.*next)+"; период "+pair((2.4 if card==3 else 1.8)/cadence(r),(2.4 if card==3 else 1.8)/cadence(after)," с",2)
 		5:
 			var slot:int=int(p.get("weapon",0))
@@ -446,14 +472,14 @@ static func presentation(card:int,role:int,rank:int,rarity:int,p:Dictionary={},l
 		20:cat="Защита";d="Лечение за убийство "+pair(kill_heal(rank),kill_heal(next))+" здоровья"
 		21:d="Радиус "+pair(43.+5.*rank+(18. if linked(r,4) else 0.),43.+5.*next+(18. if linked(after,4) else 0.),"",0)+"; множитель "+pair(.40+.10*rank,.40+.10*next,"×",2)
 		22:d="Эхо: "+("нет" if rank==0 else "каждые %d"%maxi(3,6-rank))+" → каждые %d атаки"%maxi(3,6-next)
-		23:cat="Движение";d="Радиус "+pair(68.+5.*rank,68.+5.*next,"",0)+"; урон "+pair(before_power*(.55+.10*rank),after_power*(.55+.10*next))
+		23:cat="Движение";d="Радиус "+pair((68.+5.*rank)*rs,(68.+5.*next)*ars,"",0)+"; урон "+pair(before_power*(.55+.10*rank),after_power*(.55+.10*next))
 		24:cat="Риск";d="При здоровье ниже 35%: урон +"+pair(12.*rank,12.*next,"%",0)
-		25:cat="Движение";d="Радиус "+pair(48.+4.*rank,48.+4.*next,"",0)+"; урон "+pair(before_power*(.65+.13*rank),after_power*(.65+.13*next))
+		25:cat="Движение";d="Радиус "+pair((48.+4.*rank)*rs,(48.+4.*next)*ars,"",0)+"; урон "+pair(before_power*(.65+.13*rank),after_power*(.65+.13*next))
 		26:cat="Преображение";d=["Каждая атака даёт защиту на 0,22 с. Радиус взрыва щита +45.","При каждой атаке от прежней позиции Рин проходит ледяной луч.","Каждая атака стягивает врагов к цели и бьёт по ним. Радиус: 128.","Каждая атака выпускает вторую волну. Она бьёт по линии длиной 360.","Каждая атака проклинает цель и ещё одного врага рядом.","При каждой атаке Сайя оставляет взрывного двойника рядом с целью.","Второй импульс бьёт от напарницы, а в соло — от цели. Радиус: 135.","Каждый третий выстрел добавляет пробивающий луч дальностью 760."][role];evolution=effect
 	if rank==0:
 		match card:
 			1:d="Снаряды роя: %d; бонус к урону +%d."%[mini(3,next),2*next]
-			2:d="Радиус: %d. Урон: %.1f."%[int(115.+minf(125.,9.*next)),after_power+2.*next]
+			2:d="Радиус: %d. Урон: %.1f."%[roundi((115.+minf(125.,9.*next))*ars),after_power+2.*next]
 			3,4:d="Базовый урон: %.1f. Раз в %.2f с."%[after_power+3.*next,(2.4 if card==3 else 1.8)/cadence(after)]
 			8:d="Шанс разряда %.0f%%; урон ×%.2f."%[(.18+.28*(1.-exp(-.15*next)))*100.,.52+.08*next]
 			9:d="Каждый 4-й выстрел даёт снаряд с уроном ×%.2f."%(1.35+.095*next)
@@ -462,9 +488,9 @@ static func presentation(card:int,role:int,rank:int,rarity:int,p:Dictionary={},l
 			18:d="Клинки: %d; урон каждого %.1f."%[mini(3,next),after_power*(.32+.08*next)]
 			20:d="Лечение за убийство +%.1f."%kill_heal(next)
 			21:d="Радиус: %d. Урон: ×%.2f от добивающего удара."%[int(43.+5.*next+(18. if linked(after,4) else 0.)),.40+.10*next]
-			23:d="Радиус: %d. Урон: %.1f."%[int(68.+5.*next),after_power*(.55+.10*next)]
+			23:d="Радиус: %d. Урон: %.1f."%[roundi((68.+5.*next)*ars),after_power*(.55+.10*next)]
 			24:d="Урон +%d%% при здоровье ниже 35%%."%(12*next)
-			25:d="Радиус: %d. Урон: %.1f."%[int(48.+4.*next),after_power*(.65+.13*next)]
+			25:d="Радиус: %d. Урон: %.1f."%[roundi((48.+4.*next)*ars),after_power*(.65+.13*next)]
 	for i in SYNERGIES.size():
 		var syn:Dictionary=SYNERGIES[i]
 		if not allowed_for(int(syn.a),role) or not allowed_for(int(syn.b),role):continue
@@ -489,14 +515,16 @@ static func current_effect(card:int,role:int,rank:int,p:Dictionary={},level:int=
 	var stats:=build_stats(actual,level)
 	var power:=primary_power(level,r)
 	var pace:=cadence(r)
+	var rs:=radius_scale(r)
 	var role_form:=int(p.get("form_mask",0))
 	var label:=readable_name(card,role)
 	var category: String=presentation(card,role,rank,0,p,level).category
 	var summary: String=""
 	match card:
+		RADIUS_CARD:summary="Все круговые радиусы +%.0f%%."%(100.*(radius_scale(r)-1.))
 		0:summary="Базовая сила +%.2f. Все ранги улучшений: +%.1f%% урона за попадание. Атака: %d %s."%[1.8*mini(7,rank)+.55*maxi(0,rank-7),float(stats.damage_bonus_rank_pct),int(stats.attack_count),str(stats.attack_count_label)]
 		1:summary="Снаряды роя: %d. Базовый урон каждого: %.1f. Раз в %.2f с."%[mini(3,rank),power*.85+2.*rank,1.6/pace]
-		2:summary="Радиус %.0f; %.1f урона; период %.2f с."%[115.+minf(125.,9.*rank),power+2.*rank,3./pace]
+		2:summary="Радиус %.0f; %.1f урона; период %.2f с."%[(115.+minf(125.,9.*rank))*rs,power+2.*rank,3./pace]
 		3,4:summary="Урон %.1f; период %.2f с."%[power+3.*rank,(2.4 if card==3 else 1.8)/pace]
 		5:summary="Цикл способности %.2f с. Сила способности %.1f."%[stats.attack_interval,stats.signature_strength]
 		6:summary="Скорость %.1f (+%.1f%%); радиус сбора %.0f."%[stats.speed,stats.speed_bonus_pct,stats.magnet]
@@ -512,19 +540,19 @@ static func current_effect(card:int,role:int,rank:int,p:Dictionary={},level:int=
 			summary="%s: %s%s."%[str(metric[0]),str(snappedf(float(metric[1]),.01)),str(metric[2])]
 		16:summary="Каждая %d-я атака: 3 дополнительных снаряда по %.1f%% силы."%[maxi(2,5-rank),58.]
 		17:summary="Дальность шага: %.0f. Раз в %.1f с. Защита: %.2f с%s."%[50.+25.*rank,8.-.6*rank,.85," (1,15 с, если осталось меньше 35% здоровья)" if linked(r,5) else ""]
-		18:summary="Клинки: %d. Урон: %.1f раз в 0,22 с. Радиус орбиты: 54. Радиус удара: 22."%[mini(3,rank),power*(.32+.08*rank)]
+		18:summary="Клинки: %d. Урон: %.1f раз в 0,22 с. Радиус орбиты: %.0f. Радиус удара: %.0f."%[mini(3,rank),power*(.32+.08*rank),54.*rs,22.*rs]
 		19:summary="Шанс крита: %.0f%%. Критический удар наносит ×1,7 урона."%(100.*minf(.35,.07*rank))
 		20:summary="Добивание оружием или снарядом лечит на %.2f. Не чаще раза в 1,05 с."%kill_heal(rank)
 		21:summary="Радиус волны: %.0f. Урон: ×%.2f от добивающего удара. Не чаще раза в 0,65 с."%[43.+5.*rank+(18. if linked(r,4) else 0.),.40+.10*rank]
 		22:summary="Каждая %d-я атака даёт ещё один самонаводящийся снаряд: 78%% базовой силы."%maxi(3,6-rank)
-		23:summary="Каждые 240 ед. пути: радиус %.0f; %.1f урона."%[68.+5.*rank,power*(.55+.10*rank)]
+		23:summary="Каждые 240 ед. пути: радиус %.0f; %.1f урона."%[(68.+5.*rank)*rs,power*(.55+.10*rank)]
 		24:summary="При здоровье ниже 35%%: +%d%% к силе атаки. Сейчас: +%.0f%%."%[12*rank,float(stats.conditional_damage_bonus_pct)]
-		25:summary="Радиус взрыва: %.0f. Урон: %.1f. Мина взрывается через 0,75 с; новая появляется раз в 3,6 с."%[48.+4.*rank,power*(.65+.13*rank)]
+		25:summary="Радиус взрыва: %.0f. Урон: %.1f. Мина взрывается через 0,75 с; новая появляется раз в 3,6 с."%[(48.+4.*rank)*rs,power*(.65+.13*rank)]
 		26:summary=description(card,role)
-	if card>=TRAIT_START:summary=trait_summary(card,rank,actual,level)
+	if is_trait(card):summary=trait_summary(card,rank,actual,level)
 	if rank<=0:summary="Ещё нет."
 	var links:Array[String]=[]
-	if card>=TRAIT_START:links.append("Нужно: "+readable_name(card-1,role) if (card-TRAIT_START)%2==1 else "Открывает: "+readable_name(card+1,role))
+	if is_trait(card):links.append("Нужно: "+readable_name(card-1,role) if (card-TRAIT_START)%2==1 else "Открывает: "+readable_name(card+1,role))
 	for item in synergies(actual):
 		if card not in [int(item.a),int(item.b)]:continue
 		links.append(("Активна: "+str(item.name)+". "+str(item.effect)) if bool(item.active) else (str(item.name)+": "+str(item.requirements)))
@@ -538,7 +566,7 @@ static func personal_metric(role:int,card:int,r:int,form_mask:int,_legend:bool=f
 			1:return ["Поиск цели",K.reach(role,weapon)+12.*r,"",0]
 			2:return ["Радиус колодца",K.radius(role,weapon)+5.*r,"",0]
 			3:return ["Скорость волны",float([450.,560.,390.][weapon])+35.*r,"",0]
-			4:return ["Действие",K.duration(role,weapon)+.13*r," с",2]
+			4:return ["Бонус урона ауры",4.5*r,"%",1]
 			5:return ["Радиус приманки",148.+9.*r,"",0]
 			6:return ["Радиус/дальность",K.reach(role,weapon)*1.6+12.*r if form_mask&4 else K.radius(role,weapon)+8.*r,"",0]
 			_:return ["Дальность луча",K.reach(role,weapon)+25.*r,"",0]
@@ -547,7 +575,7 @@ static func personal_metric(role:int,card:int,r:int,form_mask:int,_legend:bool=f
 		1:return ["Дальность скачка",K.radius(role,weapon)+9.*r,"",0]
 		2:return ["Действие",K.duration(role,weapon)+.10*r," с",2]
 		3:return ["Полуширина волны",K.radius(role,weapon)+3.*r,"",0]
-		4:return ["Период проклятия",maxf(.22,float([.42,.30,.48][weapon])-.02*r)," с",2]
+		4:return ["Базовый цикл ауры",K.interval(role,weapon)/(1.+.025*r)," с",2]
 		5:return ["Радиус взрыва",K.radius(role,weapon)+5.*r,"",0]
 		6:return ["Полоса",17.+2.5*r if form_mask&4 else 19.+2.5*r,"",1]
 		_:return ["Полоса луча",K.radius(role,weapon)+2.*r,"",0]
